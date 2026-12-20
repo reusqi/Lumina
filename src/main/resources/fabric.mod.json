@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "lumina",
+  "name": "Lumina",
+  "version": "${version}",
+  "description": "Compose frozen camera moves and light a scene in Flashback.",
+  "environment": "client",
+  "license": "CC0-1.0",
+  "entrypoints": { "modmenu": ["com.lumina.client.LuminaModMenu"] },
+  "suggests": { "modmenu": "*" },
+  "mixins": ["lumina.client.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.4",
+    "java": ">=25",
+    "fabric-api": "*",
+    "flashback": "=0.50.0"
+  }
+}
+
