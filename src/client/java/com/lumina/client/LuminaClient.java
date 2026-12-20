@@ -128,7 +128,12 @@ public final class LuminaClient {
         var scene = currentScene(state);
         int tick = server.getReplayTick();
         if (OrbitPlayback.canRepair(scene) && ImGui.button("Create fixed orbit copy")) {
-            repair(state, scene, server.getTotalReplayTicks());
+            repair(state, scene, server.getMetadata().totalTicks);
+            return;
+        }
+        var timing = OrbitTiming.read(state);
+        if (timing.duration() > 0 && ImGui.button("Preview orbit")) {
+            preview(timing);
             return;
         }
         if (ImGui.button("Focus nearest player to center")) focusPlayer(camera, scene, tick);
@@ -164,12 +169,18 @@ public final class LuminaClient {
         int end = start + Math.round(duration[0] * 20);
         if (!server.replayPaused) {
             ImGui.textWrapped("Pause the replay to create a shot.");
-        } else if (end > server.getTotalReplayTicks()) {
+        } else if (end > server.getMetadata().totalTicks) {
             ImGui.textWrapped("Move earlier or shorten the shot to fit the replay.");
         } else if (ImGui.button("Create frozen orbit")) {
             createOrbit(EditorStateManager.get(id), camera, start, end);
         }
         ImGui.separator();
+    }
+
+    static void preview(OrbitTiming timing) {
+        var server = Flashback.getReplayServer();
+        server.goToReplayTick(Math.max(0, timing.start() - 40));
+        server.replayPaused = false;
     }
 
     private static void reset() {
@@ -201,7 +212,7 @@ public final class LuminaClient {
         track(scene, start, end, new FreezeKeyframe(true, 0), new FreezeKeyframe(false, 0));
         track(scene, start, end, new FOVKeyframe(camera.getFov()), new FOVKeyframe(camera.getFov()));
         UUID player = transfer ? focusedPlayer : null;
-        OrbitPlayback.finish(scene, Flashback.getReplayServer().getTotalReplayTicks(), player);
+        OrbitPlayback.finish(scene, Flashback.getReplayServer().getMetadata().totalTicks, player);
         addScene(state, scene);
         if (transfer) {
             lock(subject, scene, start);
@@ -246,6 +257,3 @@ public final class LuminaClient {
         scene.keyframeTracks.add(track);
     }
 }
-
-
-

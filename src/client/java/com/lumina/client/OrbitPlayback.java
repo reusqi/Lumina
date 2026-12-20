@@ -53,7 +53,7 @@ final class OrbitPlayback {
         tracking.keyframesByTick.put(0, first.copy());
         tracking.keyframesByTick.put(start, first);
         tracking.keyframesByTick.put(end, last);
-        tracking.keyframesByTick.put(total, last.copy());
+        tracking.keyframesByTick.put(total + end - start, last.copy());
         scene.keyframeTracks.set(0, tracking);
     }
 
