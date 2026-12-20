@@ -27,7 +27,6 @@ public class PostPassMixin {
         float focus = -camera.viewRotationMatrix.transformPosition(subject.toVector3f()).z;
         Matrix4f inverse = new Matrix4f(camera.projectionMatrix).mul(camera.viewRotationMatrix).invert();
         try (var stack = MemoryStack.stackPush()) {
-            // Four matrix columns followed by three std140 vec4 values.
             var data = stack.malloc(112);
             inverse.get(data);
             data.position(64);

@@ -25,7 +25,6 @@ void main() {
     vec4 position = positionAt(texCoord);
     vec4 base = texture(InSampler, texCoord);
     vec3 normal = normalize(cross(dFdx(position.xyz), dFdy(position.xyz)));
-    // Keep a player-sized band around the focal plane sharp.
     float error = max(abs(position.w - lens.x) - 0.75, 0.0);
     float radius = lens.y * smoothstep(0.0, 1.0, error / max(position.w, 0.01));
     if (radius > 0.5) {

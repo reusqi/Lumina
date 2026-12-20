@@ -58,7 +58,6 @@ final class OrbitPlayback {
     }
 
     private static TrackEntityKeyframe follow(UUID player, CameraOrbitKeyframe camera) {
-        // ROOT keeps yaw independent of where the player looks. Local +Z backs away.
         return new TrackEntityKeyframe(player, TrackingBodyPart.ROOT, camera.yaw, camera.pitch,
                 new Vector3d(0, 0.9, 0), new Vector3d(0, 0, camera.distance), 0,
                 InterpolationType.EASE_IN_OUT);
