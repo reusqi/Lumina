@@ -2,6 +2,7 @@ package com.lumina.client;
 
 import com.moulberry.flashback.Flashback;
 import com.moulberry.flashback.editor.ui.ReplayUI;
+import com.moulberry.flashback.editor.ui.windows.StartExportWindow;
 import com.moulberry.flashback.keyframe.Keyframe;
 import com.moulberry.flashback.keyframe.impl.CameraOrbitKeyframe;
 import com.moulberry.flashback.keyframe.impl.FOVKeyframe;
@@ -132,9 +133,30 @@ public final class LuminaClient {
             return;
         }
         var timing = OrbitTiming.read(state);
-        if (timing.duration() > 0 && ImGui.button("Preview orbit")) {
-            preview(timing);
-            return;
+        if (timing.duration() > 0) {
+            if (ImGui.button("Preview orbit")) {
+                preview(timing);
+                return;
+            }
+            ImGui.sameLine();
+            if (ImGui.button("Export video...")) {
+                server.replayPaused = true;
+                StartExportWindow.open();
+                return;
+            }
+            int total = server.getMetadata().totalTicks;
+            int first = timing.clipStart();
+            int last = timing.clipEnd(total);
+            if (scene.exportStartTicks != first || scene.exportEndTicks != last) {
+                if (ImGui.button("Set range with 2s before and after")) {
+                    state.setExportTicks(first, last, total + timing.duration());
+                }
+            }
+            if (scene.exportStartTicks >= 0 && scene.exportEndTicks >= scene.exportStartTicks) {
+                ImGui.textDisabled(String.format(java.util.Locale.ROOT, "Export %.2fs to %.2fs",
+                        scene.exportStartTicks / 20.0, scene.exportEndTicks / 20.0));
+            }
+            ImGui.separator();
         }
         if (ImGui.button("Focus nearest player to center")) focusPlayer(camera, scene, tick);
         ImGui.textDisabled("Manual focus / blocks");
@@ -179,7 +201,7 @@ public final class LuminaClient {
 
     static void preview(OrbitTiming timing) {
         var server = Flashback.getReplayServer();
-        server.goToReplayTick(Math.max(0, timing.start() - 40));
+        server.goToReplayTick(timing.clipStart());
         server.replayPaused = false;
     }
 

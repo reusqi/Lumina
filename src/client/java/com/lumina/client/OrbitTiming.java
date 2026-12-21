@@ -37,6 +37,14 @@ public record OrbitTiming(int start, int end) {
         return end - start;
     }
 
+    public int clipStart() {
+        return Math.max(0, start - 40);
+    }
+
+    public int clipEnd(int sourceLength) {
+        return Math.min(sourceLength + duration(), end + 40);
+    }
+
     public int sourceTick(int tick) {
         if (tick < start || duration() == 0) return tick;
         return Math.max(start, tick - duration());
@@ -46,5 +54,3 @@ public record OrbitTiming(int start, int end) {
         return tick < start ? tick : tick + duration();
     }
 }
-
-

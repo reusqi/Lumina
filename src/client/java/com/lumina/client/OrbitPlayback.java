@@ -43,7 +43,9 @@ final class OrbitPlayback {
         var motion = scene.keyframeTracks.getFirst();
         var freeze = scene.keyframeTracks.get(1);
         freeze.keyframesByTick.put(end, new FreezeKeyframe(false, 0));
-        scene.exportEndTicks = Math.min(total, end + 40);
+        var timing = new OrbitTiming(start, end);
+        scene.exportStartTicks = timing.clipStart();
+        scene.exportEndTicks = timing.clipEnd(total);
         if (player == null) return;
 
         var first = follow(player, (CameraOrbitKeyframe) motion.keyframesByTick.get(start));
@@ -63,4 +65,3 @@ final class OrbitPlayback {
                 InterpolationType.EASE_IN_OUT);
     }
 }
-
