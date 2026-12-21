@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "package": "com.lumina.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "SceneLookMixin",
+    "VisualsMixin",
+    "ReplayMixin",
+    "ReplayClockMixin",
+    "ExportClockMixin",
+    "TrackingMixin",
+    "FollowTailMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "plugin": "com.lumina.client.mixin.ReplayPlugin"
+}

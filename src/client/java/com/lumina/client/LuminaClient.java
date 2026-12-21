@@ -37,7 +37,7 @@ public final class LuminaClient {
     private static final ImBoolean bypass = new ImBoolean(false);
     private static StudioLook style = StudioLook.ORIGINAL;
     private static volatile boolean previewOriginal;
-    public static StudioLook.Frame rendering;
+
 
     private static Vec3 target(Camera camera) {
         return camera.position().add(Vec3.directionFromRotation(camera.xRot(), camera.yRot())

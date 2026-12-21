@@ -1,6 +1,6 @@
 package com.lumina.client.mixin;
 
-import com.lumina.client.LuminaClient;
+import com.lumina.client.PhotoMode;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import net.minecraft.client.Minecraft;
@@ -20,7 +20,7 @@ public class PostPassMixin {
     @Inject(method = "addToFrame", at = @At("HEAD"))
     private void lumina$upload(CallbackInfo info) {
         var previous = customUniforms.get("LuminaStudio");
-        var frame = LuminaClient.rendering;
+        var frame = PhotoMode.rendering;
         if (previous == null || frame == null) return;
         var look = frame.style();
         var camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;

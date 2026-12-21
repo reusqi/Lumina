@@ -3,18 +3,17 @@
   "id": "lumina",
   "name": "Lumina",
   "version": "${version}",
-  "description": "Compose frozen camera moves and light a scene in Flashback.",
+  "description": "Freeze, frame and light single-player photos. Includes optional Flashback integration.",
   "environment": "client",
   "license": "CC0-1.0",
-  "entrypoints": { "modmenu": ["com.lumina.client.LuminaModMenu"] },
-  "suggests": { "modmenu": "*" },
-  "mixins": ["lumina.client.mixins.json"],
+  "entrypoints": { "client": ["com.lumina.client.PhotoMode"], "modmenu": ["com.lumina.client.LuminaModMenu"] },
+  "suggests": { "modmenu": "*", "flashback": "=0.50.0" },
+  "mixins": ["lumina.client.mixins.json", "lumina.replay.mixins.json"],
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "26.4",
     "java": ">=25",
-    "fabric-api": "*",
-    "flashback": "=0.50.0"
+    "fabric-api": "*"
+
   }
 }
-

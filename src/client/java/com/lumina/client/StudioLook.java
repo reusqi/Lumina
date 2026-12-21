@@ -21,8 +21,11 @@ public record StudioLook(String name, float strength, float exposure, float temp
     private static final Path LIBRARY = FabricLoader.getInstance().getConfigDir().resolve("lumina");
     private static final String[] SLOTS = {"Custom 1", "Custom 2", "Custom 3", "Custom 4"};
     private static final String[] ROLES = {"Key", "Fill", "Rim"};
-    private static final ImInt slot = new ImInt();
-    private static final ImInt selectedLight = new ImInt();
+    private static final class Editor {
+        static final ImInt slot = new ImInt();
+        static final ImInt selectedLight = new ImInt();
+    }
+
 
     public record Light(float x, float y, float z, float radius, float red, float green, float blue,
                         float power, float cone) {
@@ -75,10 +78,10 @@ public record StudioLook(String name, float strength, float exposure, float temp
             if (ImGui.selectable(preset.name, equals(preset))) next = preset;
         }
         ImGui.separator();
-        ImGui.combo("Slot", slot, SLOTS);
-        Path file = LIBRARY.resolve("look-" + slot.get() + ".json");
+        ImGui.combo("Slot", Editor.slot, SLOTS);
+        Path file = LIBRARY.resolve("look-" + Editor.slot.get() + ".json");
         if (ImGui.button("Save to slot")) {
-            if (save(file)) ReplayUI.setInfoOverlay("Saved " + SLOTS[slot.get()]);
+            if (save(file)) ReplayUI.setInfoOverlay("Saved " + SLOTS[Editor.slot.get()]);
         }
         ImGui.sameLine();
         if (ImGui.button("Load slot")) next = load(file, next);
@@ -136,8 +139,8 @@ public record StudioLook(String name, float strength, float exposure, float temp
     }
 
     StudioLook lighting(boolean world) {
-        ImGui.combo("Light", selectedLight, ROLES);
-        int index = selectedLight.get();
+        ImGui.combo("Light", Editor.selectedLight, ROLES);
+        int index = Editor.selectedLight.get();
         Light lamp = lights.get(index);
         if (ImGui.button("Reset light")) lamp = OFF.get(index);
         ImGui.sameLine();
