@@ -202,7 +202,10 @@ public final class PhotoScreen extends Screen {
     }
 
     public boolean mouseReleased(MouseButtonEvent event) {
-        studio.dragging = false;
+        if (event.isLeftMouse() && studio.dragging) {
+            studio.dragging = false;
+            return true;
+        }
         return super.mouseReleased(event);
     }
 
@@ -225,11 +228,11 @@ public final class PhotoScreen extends Screen {
     }
 
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (studio.dragging && event.button() == 0 && tab == 3) {
+        if (studio.dragging && event.isLeftMouse() && tab == 3) {
             dragLamp(event.x(), event.y());
             return true;
         }
-        if (event.button() != 1) return false;
+        if (!event.isRightMouse()) return false;
         float sensitivity = keys.contains(KEY_LSHIFT) ? .08f : .38f;
         yaw += dx * sensitivity;
         pitch = (float) Math.clamp(pitch + dy * sensitivity, -90f, 90f);
@@ -381,7 +384,7 @@ public final class PhotoScreen extends Screen {
     }
 
     public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
-        if (hidden || capture > 0 || event.button() != 0) return false;
+        if (hidden || capture > 0 || !event.isLeftMouse()) return false;
         double x = event.x()-left, y = event.y()-top;
         if (x < 0 || x >= 144 || y < 0 || y >= 30 + 8 * step) {
             if (tab == 3) {
