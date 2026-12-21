@@ -2,6 +2,6 @@
   "required": true,
   "package": "com.lumina.client.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["VisualsMixin", "ReplayMixin", "ReplayClockMixin", "ExportClockMixin", "TrackingMixin", "FollowTailMixin", "RendererMixin", "PostPassMixin"],
+  "client": ["SceneLookMixin", "VisualsMixin", "ReplayMixin", "ReplayClockMixin", "ExportClockMixin", "TrackingMixin", "FollowTailMixin", "RendererMixin", "PostPassMixin"],
   "injectors": { "defaultRequire": 1 }
 }

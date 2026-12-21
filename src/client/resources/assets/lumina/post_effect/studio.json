@@ -62,7 +62,7 @@
             ]
           },
           {
-            "name": "Light",
+            "name": "Focus",
             "type": "vec4",
             "value": [
               0,
@@ -72,7 +72,7 @@
             ]
           },
           {
-            "name": "Tint",
+            "name": "Balance",
             "type": "vec4",
             "value": [
               0,
@@ -82,7 +82,87 @@
             ]
           },
           {
-            "name": "Lens",
+            "name": "Tones",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Finish",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Key",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Fill",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Rim",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "KeyColor",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "FillColor",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "RimColor",
+            "type": "vec4",
+            "value": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "Cones",
             "type": "vec4",
             "value": [
               0,

@@ -20,9 +20,6 @@ import java.util.UUID;
 
 public final class LuminaClient {
     private static final float[] distance = {6}, arc = {35}, duration = {6};
-    private static final float[] blur = {0}, power = {0}, radius = {5};
-    private static final float[] offsetX = {-2}, offsetY = {1}, offsetZ = {1};
-    private static final float[] color = {1, 0.65f, 0.32f};
     private static final ImBoolean visible = new ImBoolean(true);
     private static boolean focusRequested;
     private static java.lang.ref.WeakReference<Object> session = new java.lang.ref.WeakReference<>(null);
@@ -36,10 +33,11 @@ public final class LuminaClient {
     private static int lockedTick;
     private static EditorScene lockedScene;
     private static final ImBoolean wholeOrbit = new ImBoolean(false);
-    public static volatile Look look;
-
-    public record Look(UUID replay, ShotRange range, Vec3 subject, float blur, Vec3 light, float radius,
-                       float power, float red, float green, float blue) {}
+    private static final ImBoolean pinLight = new ImBoolean(false);
+    private static final ImBoolean bypass = new ImBoolean(false);
+    private static StudioLook style = StudioLook.ORIGINAL;
+    private static volatile boolean previewOriginal;
+    public static StudioLook.Frame rendering;
 
     private static Vec3 target(Camera camera) {
         return camera.position().add(Vec3.directionFromRotation(camera.xRot(), camera.yRot())
@@ -51,7 +49,7 @@ public final class LuminaClient {
         anchor = point;
         lockedScene = scene;
         lockedTick = tick;
-        wholeOrbit.set(false);
+        pinLight.set(true);
     }
 
     private static void focusPlayer(Camera camera, EditorScene scene, int tick) {
@@ -89,15 +87,21 @@ public final class LuminaClient {
         }
     }
 
-    public static boolean applies(Look effect, int tick) {
+    public static StudioLook.Frame frame(int tick) {
         var state = EditorStateManager.getCurrent();
-        if (state == null) return false;
+        if (state == null || (previewOriginal && !Flashback.isExporting())) return null;
+        var scene = currentScene(state);
+        var settings = ((StudioLook.Scene) scene).lumina$getLook();
+        if (settings == null || !settings.style().active()) return null;
+        int index = state.getSceneIndex();
+        boolean full = settings.fullRange() && scene.exportStartTicks >= 0 && scene.exportEndTicks > scene.exportStartTicks;
+        var range = new ShotRange(index, full ? scene.exportStartTicks : settings.tick(),
+                full ? scene.exportEndTicks : settings.tick());
         if (Flashback.isExporting()) {
             var job = Flashback.EXPORT_JOB;
-            return effect.range().includesExport(state.getSceneIndex(),
-                    job.getSettings().startTick(), job.getCurrentTickDouble());
-        }
-        return effect.range().includes(state.getSceneIndex(), tick) && currentScene(state) == lockedScene;
+            if (!range.includesExport(index, job.getSettings().startTick(), job.getCurrentTickDouble())) return null;
+        } else if (!range.includes(index, tick)) return null;
+        return new StudioLook.Frame(settings.pinned() ? settings.point() : null, settings.distance(), settings.style());
     }
     public static void panel() {
         var server = Flashback.getReplayServer();
@@ -108,8 +112,35 @@ public final class LuminaClient {
             showStudio();
             reset();
         }
+        var state = EditorStateManager.get(id);
+        var scene = currentScene(state);
+        if (scene != lockedScene) {
+            reset();
+            lockedScene = scene;
+            lockedTick = server.getReplayTick();
+            wholeOrbit.set(scene.exportEndTicks > scene.exportStartTicks && scene.exportStartTicks >= 0);
+            for (var track : scene.keyframeTracks) {
+                if (track.keyframesByTick.isEmpty()) continue;
+                var key = track.keyframesByTick.firstEntry().getValue();
+                if (key instanceof com.moulberry.flashback.keyframe.impl.TrackEntityKeyframe follow) {
+                    distance[0] = (float) follow.viewOffset.length();
+                    break;
+                }
+                if (key instanceof CameraOrbitKeyframe orbit) distance[0] = orbit.distance;
+            }
+            var saved = ((StudioLook.Scene) scene).lumina$getLook();
+            if (saved != null) {
+                useLook(saved.style(), saved.distance());
+                anchor = saved.point();
+                focusedPlayer = saved.player();
+                lockedTick = saved.tick();
+                wholeOrbit.set(saved.fullRange());
+                pinLight.set(saved.pinned());
+            }
+        }
         if (!visible.get()) return;
-        ImGui.setNextWindowSize(350, 390, ImGuiCond.FirstUseEver);
+        ImGui.setNextWindowSizeConstraints(350, 280, 900, 1200);
+        ImGui.setNextWindowSize(375, 530, ImGuiCond.FirstUseEver);
         if (focusRequested) {
             ImGui.setNextWindowCollapsed(false);
             ImGui.setNextWindowFocus();
@@ -118,6 +149,7 @@ public final class LuminaClient {
         boolean expanded = ImGui.begin("Lumina Shot Studio", visible);
         try {
             if (expanded) controls(server, id);
+            if (lockedScene == scene) updateLook(state, scene);
         } finally {
             ImGui.end();
         }
@@ -158,43 +190,84 @@ public final class LuminaClient {
             }
             ImGui.separator();
         }
-        if (ImGui.button("Focus nearest player to center")) focusPlayer(camera, scene, tick);
-        ImGui.textDisabled("Manual focus / blocks");
-        ImGui.sliderFloat("Distance", distance, 0.5f, 96, "%.1f");
-        if (ImGui.button("Lock focus at center")) lock(target(camera), scene, tick);
-        if (anchor != null && scene == lockedScene) {
-            ImGui.sliderFloat("Lens blur", blur, 0, 5, "%.1f px");
-            ImGui.separator();
-            ImGui.textDisabled("Point light / world offsets");
-            ImGui.sliderFloat("Power", power, 0, 3);
-            ImGui.colorEdit3("Light color", color);
-            ImGui.sliderFloat("Radius", radius, 0.5f, 24);
-            ImGui.sliderFloat("East", offsetX, -12, 12);
-            ImGui.sliderFloat("Up", offsetY, -12, 12);
-            ImGui.sliderFloat("South", offsetZ, -12, 12);
-            boolean hasRange = scene.exportStartTicks >= 0 && scene.exportEndTicks > scene.exportStartTicks;
-            if (hasRange) ImGui.checkbox("Use full export range", wholeOrbit);
-            boolean extended = hasRange && wholeOrbit.get();
-            int first = extended ? scene.exportStartTicks : lockedTick;
-            int last = extended ? scene.exportEndTicks : lockedTick;
-            var range = new ShotRange(state.getSceneIndex(), first, last);
-            look = new Look(id, range, anchor, blur[0], anchor.add(offsetX[0], offsetY[0], offsetZ[0]),
-                    radius[0], power[0], color[0], color[1], color[2]);
-            ImGui.textWrapped((extended ? "Ticks " + first + " to " + last : "Only tick " + first)
-                    + (range.includes(state.getSceneIndex(), tick) ? " / active" : " / outside shot"));
-            if (ImGui.button("Clear focus and lighting")) reset();
+        boolean hasRange = scene.exportStartTicks >= 0 && scene.exportEndTicks > scene.exportStartTicks;
+        if (hasRange) ImGui.checkbox("Use full export range", wholeOrbit);
+        if (!hasRange || !wholeOrbit.get()) {
+            if (ImGui.smallButton("Apply at playhead")) lockedTick = tick;
+            ImGui.sameLine();
+            ImGui.textDisabled("Tick " + lockedTick);
         }
-        ImGui.separator();
+        ImGui.checkbox("Preview original", bypass);
+        previewOriginal = bypass.get();
+        ImGui.sameLine();
+        String label = StudioLook.PRESETS.contains(style) ? style.name() : "Custom";
+        ImGui.textColored(1f, .76f, .42f, 1f, label);
+        if (ImGui.beginTabBar("LuminaTools")) {
+            if (ImGui.beginTabItem("Looks")) {
+                var next = style.presets();
+                if (next != style) useLook(next, distance[0]);
+                ImGui.endTabItem();
+            }
+            if (ImGui.beginTabItem("Color")) {
+                style = style.grade();
+                ImGui.endTabItem();
+            }
+            if (ImGui.beginTabItem("Lights")) {
+                if (anchor != null) ImGui.checkbox("Pin to locked point", pinLight);
+                style = style.lighting(anchor != null && pinLight.get());
+                ImGui.endTabItem();
+            }
+            if (ImGui.beginTabItem("Lens")) {
+                if (ImGui.button("Focus nearest player to center")) focusPlayer(camera, scene, tick);
+                ImGui.sliderFloat("Distance", distance, 0.5f, 96, "%.1f blocks");
+                if (ImGui.button("Lock focus at center")) lock(target(camera), scene, tick);
+                if (anchor != null && ImGui.button("Release focus")) {
+                    anchor = null;
+                    focusedPlayer = null;
+                    pinLight.set(false);
+                }
+                float[] blur = {style.blur()};
+                if (ImGui.sliderFloat("Lens blur", blur, 0, 8, "%.1f px")) {
+                    style = style.withLights(style.lights(), blur[0]);
+                }
+                ImGui.endTabItem();
+            }
+            if (ImGui.beginTabItem("Orbit")) {
+                orbitControls(server, state, camera, timing);
+                ImGui.endTabItem();
+            }
+            ImGui.endTabBar();
+        }
+        if (!style.equals(StudioLook.ORIGINAL)) style = style.mix();
+    }
+
+    static void useLook(StudioLook next, float focusDistance) {
+        style = next;
+        distance[0] = focusDistance;
+        bypass.set(false);
+        previewOriginal = false;
+    }
+
+    static void updateLook(EditorState state, EditorScene scene) {
+        var holder = (StudioLook.Scene) scene;
+        var next = style.equals(StudioLook.ORIGINAL) ? null : new StudioLook.Settings(style, distance[0],
+                anchor, focusedPlayer, lockedTick, wholeOrbit.get(), pinLight.get());
+        if (java.util.Objects.equals(holder.lumina$getLook(), next)) return;
+        holder.lumina$setLook(next);
+        state.markDirty();
+    }
+    private static void orbitControls(com.moulberry.flashback.playback.ReplayServer server,
+                                      EditorState state, Camera camera, OrbitTiming timing) {
         ImGui.sliderFloat("Arc", arc, -150, 150, "%.0f deg");
         ImGui.sliderFloat("Duration", duration, 1, 12, "%.1f s");
-        int start = server.getReplayTick();
+        int start = timing.sourceTick(server.getReplayTick());
         int end = start + Math.round(duration[0] * 20);
         if (!server.replayPaused) {
             ImGui.textWrapped("Pause the replay to create a shot.");
-        } else if (end > server.getMetadata().totalTicks) {
-            ImGui.textWrapped("Move earlier or shorten the shot to fit the replay.");
+        } else if (start >= server.getMetadata().totalTicks) {
+            ImGui.textWrapped("Move before the end of the replay.");
         } else if (ImGui.button("Create frozen orbit")) {
-            createOrbit(EditorStateManager.get(id), camera, start, end);
+            createOrbit(state, camera, start, end);
         }
         ImGui.separator();
     }
@@ -206,11 +279,14 @@ public final class LuminaClient {
     }
 
     private static void reset() {
-        look = null;
+        distance[0] = 6;
         anchor = null;
         lockedScene = null;
         wholeOrbit.set(false);
-        power[0] = blur[0] = 0;
+        style = StudioLook.ORIGINAL;
+        pinLight.set(false);
+        bypass.set(false);
+        previewOriginal = false;
     }
 
     private static void createOrbit(EditorState state, Camera camera, int start, int end) {
@@ -236,11 +312,12 @@ public final class LuminaClient {
         UUID player = transfer ? focusedPlayer : null;
         OrbitPlayback.finish(scene, Flashback.getReplayServer().getMetadata().totalTicks, player);
         addScene(state, scene);
-        if (transfer) {
-            lock(subject, scene, start);
-            focusedPlayer = player;
-            look = null;
-        }
+        lockedScene = scene;
+        lockedTick = start;
+        wholeOrbit.set(true);
+        distance[0] = range;
+        if (player != null) pinLight.set(false);
+        updateLook(state, scene);
         ReplayUI.setInfoOverlay("Orbit created. Playback resumes after the spin.");
     }
 

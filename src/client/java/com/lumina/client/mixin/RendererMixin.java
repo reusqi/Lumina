@@ -16,16 +16,21 @@ public abstract class RendererMixin {
     @Shadow @Final private CrossFrameResourcePool resourcePool;
     @Unique private static final Identifier LUMINA_EFFECT = Identifier.fromNamespaceAndPath("lumina", "studio");
 
-    @Inject(method = "renderLevel", at = @At("TAIL"))
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"))
     private void lumina$process(CallbackInfo info) {
-        var look = LuminaClient.look;
-        if (look == null || (look.blur() == 0 && look.power() == 0)) return;
         var server = Flashback.getReplayServer();
-        if (server == null || !look.replay().equals(server.getMetadata().replayIdentifier)) return;
-        if (!LuminaClient.applies(look, server.getReplayTick())) return;
+        if (server == null) return;
+        var look = LuminaClient.frame(server.getReplayTick());
+        if (look == null) return;
         var client = Minecraft.getInstance();
         var chain = client.getShaderManager().getPostChain(LUMINA_EFFECT, LevelTargetBundle.MAIN_TARGETS);
-        if (chain != null) chain.process(client.gameRenderer.mainRenderTarget(), resourcePool);
+        if (chain == null) return;
+        LuminaClient.rendering = look;
+        try {
+            chain.process(client.gameRenderer.mainRenderTarget(), resourcePool);
+        } finally {
+            LuminaClient.rendering = null;
+        }
     }
 }
-

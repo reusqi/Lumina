@@ -6,6 +6,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.PostPass;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.lwjgl.system.MemoryStack;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -19,20 +20,31 @@ public class PostPassMixin {
     @Inject(method = "addToFrame", at = @At("HEAD"))
     private void lumina$upload(CallbackInfo info) {
         var previous = customUniforms.get("LuminaStudio");
-        var look = LuminaClient.look;
-        if (previous == null || look == null) return;
+        var frame = LuminaClient.rendering;
+        if (previous == null || frame == null) return;
+        var look = frame.style();
         var camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
-        var light = look.light().subtract(camera.pos);
-        var subject = look.subject().subtract(camera.pos);
-        float focus = -camera.viewRotationMatrix.transformPosition(subject.toVector3f()).z;
-        Matrix4f inverse = new Matrix4f(camera.projectionMatrix).mul(camera.viewRotationMatrix).invert();
+        boolean world = frame.anchor() != null;
+        Vector3f focus = world ? camera.viewRotationMatrix.transformPosition(frame.anchor().subtract(camera.pos).toVector3f())
+                : new Vector3f(0, 0, -frame.distance());
         try (var stack = MemoryStack.stackPush()) {
-            var data = stack.malloc(112);
-            inverse.get(data);
+            var data = stack.malloc(240);
+            new Matrix4f(camera.projectionMatrix).invert().get(data);
             data.position(64);
-            data.putFloat((float) light.x).putFloat((float) light.y).putFloat((float) light.z).putFloat(look.radius());
-            data.putFloat(look.red()).putFloat(look.green()).putFloat(look.blue()).putFloat(look.power());
-            data.putFloat(Math.max(0.05f, focus)).putFloat(look.blur()).putLong(0).flip();
+            data.putFloat(focus.x).putFloat(focus.y).putFloat(focus.z).putFloat(look.blur());
+            data.putFloat(look.exposure()).putFloat(look.temperature()).putFloat(look.tint()).putFloat(look.contrast());
+            data.putFloat(look.saturation()).putFloat(look.shadows()).putFloat(look.highlights()).putFloat(look.fade());
+            data.putFloat(look.strength()).putFloat(look.vignette()).putFloat(look.split()).putFloat(0);
+            for (var lamp : look.lights()) {
+                Vector3f offset = new Vector3f(lamp.x(), lamp.y(), lamp.z());
+                if (world) camera.viewRotationMatrix.transformDirection(offset);
+                data.putFloat(offset.x).putFloat(offset.y).putFloat(offset.z).putFloat(lamp.radius());
+            }
+            for (var lamp : look.lights()) {
+                data.putFloat(lamp.red()).putFloat(lamp.green()).putFloat(lamp.blue()).putFloat(lamp.power());
+            }
+            for (var lamp : look.lights()) data.putFloat(lamp.cone());
+            data.putFloat(0).flip();
             var buffer = RenderSystem.getDevice().createBuffer(() -> "Lumina studio", GpuBuffer.USAGE_UNIFORM, data);
             customUniforms.put("LuminaStudio", buffer);
             previous.close();

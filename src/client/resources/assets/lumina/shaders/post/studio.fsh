@@ -6,47 +6,85 @@ uniform sampler2D DepthSampler;
 layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
 layout(std140) uniform LuminaStudio {
-    mat4 inverseViewProjection;
-    vec4 light;
-    vec4 tint;
-    vec4 lens;
+    mat4 inverseProjection;
+    vec4 focus;
+    vec4 balance;
+    vec4 tones;
+    vec4 finish;
+    vec4 offsets[3];
+    vec4 colors[3];
+    vec4 cones;
 };
 
-vec4 positionAt(vec2 uv) {
+vec3 positionAt(vec2 uv) {
     float depth = texture(DepthSampler, uv).r;
     #ifndef RENDERPEARL_DEPTH_IS_ZERO_TO_ONE
     depth = depth * 2.0 - 1.0;
     #endif
-    vec4 p = inverseViewProjection * vec4(uv * 2.0 - 1.0, depth, 1.0);
-    return vec4(p.xyz, 1.0) / max(p.w, 0.000001);
+    vec4 p = inverseProjection * vec4(uv * 2.0 - 1.0, depth, 1.0);
+    return p.xyz / max(p.w, 0.000001);
+}
+
+vec3 illuminate(vec3 p, vec3 normal) {
+    vec3 result = vec3(0.0);
+    for (int i = 0; i < 3; ++i) {
+        if (colors[i].w <= 0.0) continue;
+        vec3 delta = focus.xyz + offsets[i].xyz - p;
+        float distanceToLight = max(length(delta), 0.0001);
+        float falloff = max(0.0, 1.0 - distanceToLight / offsets[i].w);
+        vec3 direction = delta / distanceToLight;
+        float diffuse = max(dot(normal, direction), 0.0);
+        float cone = 1.0;
+        if (cones[i] > 0.0) {
+            float angle = radians(cones[i] * 0.5);
+            vec3 axis = offsets[i].xyz / max(length(offsets[i].xyz), 0.0001);
+            cone = smoothstep(cos(angle), cos(angle * 0.65), dot(direction, axis));
+        }
+        result += colors[i].rgb * colors[i].w * falloff * falloff * diffuse * cone;
+    }
+    return result;
+}
+
+vec3 grade(vec3 c) {
+    c *= exp2(balance.x * 0.5);
+    c *= vec3(1.0 + balance.y * 0.24 + balance.z * 0.09,
+              1.0 - balance.z * 0.18, 1.0 - balance.y * 0.30 + balance.z * 0.09);
+    const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+    float luma = clamp(dot(c, weights), 0.0, 1.0);
+    float shadows = 1.0 - smoothstep(0.08, 0.56, luma);
+    float highlights = smoothstep(0.46, 1.0, luma);
+    c += 0.42 * (shadows * tones.y + highlights * tones.z);
+    c += finish.z * (vec3(-0.08, 0.035, 0.09) * shadows + vec3(0.16, 0.032, -0.14) * highlights);
+    c = (c - 0.42) * balance.w + 0.42;
+    c = mix(vec3(dot(c, weights)), c, tones.x);
+    c = mix(max(c, vec3(0.0)), vec3(0.58), tones.w);
+    vec2 uv = texCoord * 2.0 - 1.0;
+    c *= 1.0 - finish.y * smoothstep(0.12, 1.9, dot(uv, uv));
+    vec3 shoulder = max(c - 0.88, vec3(0.0));
+    return min(c, vec3(0.88)) + 0.12 * (1.0 - exp(-shoulder / 0.12));
 }
 
 void main() {
-    vec4 position = positionAt(texCoord);
-    vec4 base = texture(InSampler, texCoord);
-    vec3 normal = normalize(cross(dFdx(position.xyz), dFdy(position.xyz)));
-    float error = max(abs(position.w - lens.x) - 0.75, 0.0);
-    float radius = lens.y * smoothstep(0.0, 1.0, error / max(position.w, 0.01));
-    if (radius > 0.5) {
+    vec3 p = positionAt(texCoord);
+    vec4 source = texture(InSampler, texCoord);
+    vec3 base = source.rgb;
+    vec3 n = cross(dFdx(p), dFdy(p));
+    n /= max(length(n), 0.00000001);
+    if (dot(n, p) > 0.0) n = -n;
+    float error = max(abs(p.z - focus.z) - 0.85, 0.0);
+    float radius = focus.w * smoothstep(0.0, 1.0, error / max(-p.z, 0.01));
+    if (radius > 0.5 && focus.z < 0.0) {
         vec2 stepSize = radius / vec2(textureSize(InSampler, 0));
         float weight = 1.0;
         for (int i = 0; i < 20; ++i) {
             float angle = float(i) * 2.399963;
-            vec2 uv = texCoord + vec2(cos(angle), sin(angle)) * sqrt((float(i)+0.5)/20.0) * stepSize;
-            float sampleDepth = positionAt(uv).w;
-            float sampleWeight = smoothstep(0.85, 1.0, sampleDepth / position.w);
-            base += texture(InSampler, uv) * sampleWeight;
+            vec2 uv = clamp(texCoord + vec2(cos(angle), sin(angle)) * sqrt((float(i)+0.5)/20.0) * stepSize, 0.0, 1.0);
+            float sampleWeight = smoothstep(0.85, 1.0, positionAt(uv).z / min(-0.001, p.z));
+            base += texture(InSampler, uv).rgb * sampleWeight;
             weight += sampleWeight;
         }
         base /= weight;
     }
-    vec3 delta = light.xyz - position.xyz;
-    float falloff = max(0.0, 1.0 - length(delta) / light.w);
-    if (falloff > 0.0 && tint.a > 0.0) {
-        if (dot(normal, position.xyz) > 0.0) normal = -normal;
-        float diffuse = max(dot(normal, normalize(delta)), 0.0);
-        base.rgb += (base.rgb + 0.12) * tint.rgb * tint.a * falloff * falloff * diffuse;
-    }
-    fragColor = base;
+    base += (base + 0.19) * illuminate(p, n);
+    fragColor = vec4(mix(source.rgb, grade(base), finish.x), source.a);
 }
-
