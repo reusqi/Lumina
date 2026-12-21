@@ -24,152 +24,162 @@
           {
             "name": "Column0",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
             "name": "Column1",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
             "name": "Column2",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
             "name": "Column3",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
             "name": "Focus",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
             "name": "Balance",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
             "name": "Tones",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
             "name": "Finish",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
-            "name": "Key",
+            "name": "Offset0",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
-            "name": "Fill",
+            "name": "Offset1",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
-            "name": "Rim",
+            "name": "Offset2",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
-            "name": "KeyColor",
+            "name": "Offset3",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
-            "name": "FillColor",
+            "name": "Offset4",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
-            "name": "RimColor",
+            "name": "Offset5",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
           },
           {
-            "name": "Cones",
+            "name": "Offset6",
             "type": "vec4",
-            "value": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Offset7",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Offset8",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Offset9",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Color0",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Color1",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Color2",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Color3",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Color4",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Color5",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Color6",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Color7",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Color8",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Color9",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Cone0",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Cone1",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Cone2",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Lens",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
           }
         ]
       }

@@ -11,9 +11,10 @@ layout(std140) uniform LuminaStudio {
     vec4 balance;
     vec4 tones;
     vec4 finish;
-    vec4 offsets[3];
-    vec4 colors[3];
-    vec4 cones;
+    vec4 offsets[10];
+    vec4 colors[10];
+    vec4 cones[3];
+    vec4 lens;
 };
 
 vec3 positionAt(vec2 uv) {
@@ -27,7 +28,7 @@ vec3 positionAt(vec2 uv) {
 
 vec3 illuminate(vec3 p, vec3 normal) {
     vec3 result = vec3(0.0);
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < int(lens.w); ++i) {
         if (colors[i].w <= 0.0) continue;
         vec3 delta = focus.xyz + offsets[i].xyz - p;
         float distanceToLight = max(length(delta), 0.0001);
@@ -35,8 +36,8 @@ vec3 illuminate(vec3 p, vec3 normal) {
         vec3 direction = delta / distanceToLight;
         float diffuse = max(dot(normal, direction), 0.0);
         float cone = 1.0;
-        if (cones[i] > 0.0) {
-            float angle = radians(cones[i] * 0.5);
+        if (cones[i / 4][i % 4] > 0.0) {
+            float angle = radians(cones[i / 4][i % 4] * 0.5);
             vec3 axis = offsets[i].xyz / max(length(offsets[i].xyz), 0.0001);
             cone = smoothstep(cos(angle), cos(angle * 0.65), dot(direction, axis));
         }
@@ -73,18 +74,34 @@ void main() {
     if (dot(n, p) > 0.0) n = -n;
     float error = max(abs(p.z - focus.z) - 0.85, 0.0);
     float radius = focus.w * smoothstep(0.0, 1.0, error / max(-p.z, 0.01));
-    if (radius > 0.5 && focus.z < 0.0) {
+    bool photo = lens.x >= 0.0;
+    float depth = max(-p.z, 0.001);
+    float defocus = abs(depth - lens.y) / depth;
+    float pixels = float(textureSize(InSampler, 0).x);
+    if (photo) radius = min(18.0, pixels * lens.x * defocus);
+    float edge = length(fwidth(source.rgb));
+    if (radius > 0.5 && (photo || focus.z < 0.0)) {
         vec2 stepSize = radius / vec2(textureSize(InSampler, 0));
         float weight = 1.0;
-        for (int i = 0; i < 20; ++i) {
+        int taps = photo ? (radius > 6.0 ? 64 : 32) : 20;
+        for (int i = 0; i < taps; ++i) {
             float angle = float(i) * 2.399963;
-            vec2 uv = clamp(texCoord + vec2(cos(angle), sin(angle)) * sqrt((float(i)+0.5)/20.0) * stepSize, 0.0, 1.0);
+            vec2 uv = clamp(texCoord + vec2(cos(angle), sin(angle)) * sqrt((float(i)+0.5)/float(taps)) * stepSize, 0.0, 1.0);
             float sampleWeight = smoothstep(0.85, 1.0, positionAt(uv).z / min(-0.001, p.z));
-            base += texture(InSampler, uv).rgb * sampleWeight;
+            vec3 sampleColor = texture(InSampler, uv).rgb;
+            if (photo) {
+                float brightness = max(sampleColor.r, max(sampleColor.g, sampleColor.b));
+                sampleWeight *= 1.0 + 1.8 * smoothstep(0.75, 1.0, brightness);
+            }
+            base += sampleColor * sampleWeight;
             weight += sampleWeight;
         }
         base /= weight;
     }
     base += (base + 0.19) * illuminate(p, n);
-    fragColor = vec4(mix(source.rgb, grade(base), finish.x), source.a);
+    vec3 finalColor = mix(source.rgb, grade(base), finish.x);
+    if (lens.z > 0.5 && defocus < 0.1 && radius < 1.2) {
+        finalColor = mix(finalColor, vec3(0.1, 1.0, 0.55), smoothstep(0.06, 0.25, edge));
+    }
+    fragColor = vec4(finalColor, source.a);
 }

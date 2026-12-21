@@ -26,12 +26,16 @@ public final class PhotoScreen extends Screen {
     private final boolean hudHidden;
     private long previous;
     private int preset = 1, tab, capture;
-    private float focus, strength = 1, blur, light = 1, exposure;
+    private float focus, strength = 1, light = 1, exposure;
+    private final PhotoLens lens = new PhotoLens();
+    private final LightStudio studio = new LightStudio();
+    private Vec3 focusPoint;
+    private boolean autofocus;
     private boolean original, hidden, grid, collision;
     private String status = "";
     private long expiry;
     private static final int GOLD = 0xffffd997, WHITE = 0xfff6f3eb;
-    private static final String[] TABS = {"Camera", "Look", "Scene"};
+    private static final String[] TABS = {"Cam", "Lens", "Look", "Lights"};
     private final ArrayList<Runnable> actions = new ArrayList<>();
     private int left, top, step;
 
@@ -57,16 +61,18 @@ public final class PhotoScreen extends Screen {
     public boolean isPauseScreen() { return true; }
 
     private void portrait() {
+        autofocus = false;
         yaw = facing + 155;
         pitch = 5;
         fov = 42;
         roll = 0;
         focus = 4;
+        focusPoint = subject;
         position = subject.subtract(Vec3.directionFromRotation(pitch, yaw).scale(focus));
     }
 
     private void applyPreset() {
-        blur = StudioLook.PRESETS.get(preset).blur();
+        if (studio.rig == 0 && !studio.custom) aimRig(0);
         light = strength = 1;
         exposure = 0;
         original = false;
@@ -75,10 +81,12 @@ public final class PhotoScreen extends Screen {
     StudioLook.Frame frame() {
         if (original) return null;
         var s = StudioLook.PRESETS.get(preset);
-        var lamps = s.lights().stream().map(l -> l.power(l.power() * light)).toList();
+        var lamps = studio.lamps.stream().map(l -> l.relative(studio.target, light)).toList();
         var edit = new StudioLook(s.name(), strength, s.exposure() + exposure, s.temperature(), s.tint(),
-                s.contrast(), s.saturation(), s.shadows(), s.highlights(), s.fade(), s.vignette(), s.split(), blur, lamps);
-        return edit.active() ? new StudioLook.Frame(null, focus, edit) : null;
+                s.contrast(), s.saturation(), s.shadows(), s.highlights(), s.fade(), s.vignette(), s.split(), 0, lamps);
+        float d = distance();
+        return new StudioLook.Frame(studio.target, d, edit, lens.radius(fov, aspect(), d),
+                lens.peaking && !hidden && capture == 0);
     }
 
     private int axis(int positive, int negative) {
@@ -102,17 +110,100 @@ public final class PhotoScreen extends Screen {
     }
 
     private void focusSubject() {
+        autofocus = false;
         var aim = subject.subtract(position);
         yaw = (float) Math.toDegrees(Math.atan2(-aim.x, aim.z));
         pitch = (float) Math.toDegrees(Math.atan2(-aim.y, aim.horizontalDistance()));
-        focus = (float) Math.max(.25, aim.length());
+        focusPoint = subject;
     }
 
-    private void focusCenter() {
-        var end = position.add(Vec3.directionFromRotation(pitch, yaw).scale(96));
+    private float aspect() {
+        return (float) width / Math.max(1, height);
+    }
+
+    private org.joml.Quaternionf rotation() {
+        return new org.joml.Quaternionf().rotationYXZ((float) Math.toRadians(180-yaw),
+                (float) Math.toRadians(-pitch), (float) Math.toRadians(roll));
+    }
+
+    Vec3 worldDirection(double x, double y, double z) {
+        var v = rotation().transform(new org.joml.Vector3f((float)x, (float)y, (float)z));
+        return new Vec3(v.x, v.y, v.z);
+    }
+
+    private double scale() {
+        return height / (2 * Math.tan(Math.toRadians(fov) / 2));
+    }
+
+    private Vec3 atDepth(double x, double y, double depth) {
+        return position.add(worldDirection((x-width*.5)*depth/scale(), (height*.5-y)*depth/scale(), -depth));
+    }
+
+    private float depth(Vec3 point) {
+        return (float) point.subtract(position).dot(worldDirection(0, 0, -1));
+    }
+
+    private Vec3 pick(double x, double y) {
+        var end = atDepth(x, y, 96);
         var hit = minecraft.level.clip(new ClipContext(position, end, ClipContext.Block.OUTLINE,
                 ClipContext.Fluid.ANY, minecraft.player));
-        focus = (float) Math.max(.25, hit.getLocation().distanceTo(position));
+        var closest = hit.getLocation();
+        for (var entity : minecraft.level.entitiesForRendering()) {
+            if (entity.isInvisible() || entity.isSpectator()) continue;
+            var point = entity.getBoundingBox().clip(position, closest);
+            if (point.isPresent()) closest = point.get();
+        }
+        return closest;
+    }
+
+    private void manual(float distance) {
+        autofocus = false;
+        focusPoint = null;
+        focus = Math.clamp(distance, .25f, 96);
+    }
+
+    private float distance() {
+        return focusPoint == null ? focus : Math.clamp(depth(focusPoint), .25f, 96);
+    }
+
+    private void aimRig(int index) {
+        studio.reset(index, this, focusPoint == null ? atDepth(width*.5, height*.5, focus) : focusPoint,
+                StudioLook.PRESETS.get(preset));
+        original = false;
+        light = 1;
+    }
+
+    private int marker(GuiGraphicsExtractor g, double mouseX, double mouseY) {
+        for (int i = 0; i < studio.lamps.size(); i++) {
+            var lamp = studio.lamps.get(i);
+            if (lamp.power == 0 && i != studio.selected) continue;
+            var v = rotation().conjugate().transform(lamp.position.subtract(position).toVector3f());
+            if (v.z >= -.05) continue;
+            int x = (int) (width*.5 - v.x * scale()/v.z);
+            int y = (int) (height*.5 + v.y * scale()/v.z);
+            int size = i == studio.selected ? 6 : 4;
+            if (g == null) {
+                if (Math.hypot(x-mouseX, y-mouseY) <= 8) return i;
+                continue;
+            }
+            g.fill(x-size-1, y-size-1, x+size+1, y+size+1, i == studio.selected ? WHITE : 0xff08080a);
+            g.fill(x-size, y-size, x+size, y+size, lamp.swatch());
+            g.text(font, Integer.toString(i+1), x+size+3, y-4, WHITE);
+        }
+        return -1;
+    }
+
+    private void dragLamp(double x, double y) {
+        var lamp = studio.current();
+        float z = depth(lamp.position);
+        if (z < .15f || z >= distance() + 8) z = Math.max(.25f, distance() - 1);
+        studio.place(atDepth(x, y, z));
+        original = false;
+    }
+
+    public boolean mouseReleased(MouseButtonEvent event) {
+        studio.dragging = false;
+        return super.mouseReleased(event);
     }
 
     public boolean keyPressed(KeyEvent event) {
@@ -122,6 +213,7 @@ public final class PhotoScreen extends Screen {
         else if (key == KEY_H) hidden = !hidden;
         else if (key == KEY_B) original = !original;
         else if (key == KEY_G) grid = !grid;
+        else if (key == KEY_C) autofocus = !autofocus;
         else if (key == KEY_F) focusSubject();
         else if (key == KEY_RETURN) shoot();
         return true;
@@ -133,6 +225,10 @@ public final class PhotoScreen extends Screen {
     }
 
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (studio.dragging && event.button() == 0 && tab == 3) {
+            dragLamp(event.x(), event.y());
+            return true;
+        }
         if (event.button() != 1) return false;
         float sensitivity = keys.contains(KEY_LSHIFT) ? .08f : .38f;
         yaw += dx * sensitivity;
@@ -141,7 +237,11 @@ public final class PhotoScreen extends Screen {
     }
 
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        fov = (float) Math.clamp(fov - dy * 2, 15f, 110f);
+        if (studio.dragging) {
+            var lamp = studio.current();
+            var z = Math.clamp(depth(lamp.position) + dy * .25, .15, 96);
+            studio.place(atDepth(x, y, z));
+        } else fov = (float) Math.clamp(fov - dy * 2, 10f, 110f);
         return true;
     }
 
@@ -161,11 +261,13 @@ public final class PhotoScreen extends Screen {
             return;
         }
         fly();
+        if (autofocus) focusPoint = pick(width*.5, height*.5);
         if (hidden) return;
         if (grid) for (int i = 1; i <= 2; i++) {
             g.fill(width*i/3, 0, width*i/3+1, height, 0x70ffffff);
             g.fill(0, height*i/3, width, height*i/3+1, 0x70ffffff);
         }
+        if (tab == 3 && !original) marker(g, 0, 0);
         left = width - 158;
         step = Math.clamp((height - 44) / 9, 13, 19);
         top = Math.max(2, (height - step * 9 - 21) / 2);
@@ -174,43 +276,78 @@ public final class PhotoScreen extends Screen {
         g.fill(left-5, top-3, width-6, top-2, GOLD);
         g.text(font, "L U M I N A", left, top+2, GOLD);
         g.text(font, original ? "ORIGINAL" : "PHOTO", left+92, top+2, WHITE);
-        for (int i = 0; i < 3; i++) {
-            int x = left + i * 48;
-            g.text(font, TABS[i], x+3, top+17, i == tab ? GOLD : WHITE);
-            if (i == tab) g.fill(x, top+27, x+45, top+28, GOLD);
+        for (int i = 0; i < 4; i++) {
+            int x = left + i * 36;
+            g.text(font, TABS[i], x+1, top+17, i == tab ? GOLD : WHITE);
+            if (i == tab) g.fill(x, top+27, x+34, top+28, GOLD);
         }
         actions.clear();
         if (tab == 0) {
-            row(g, "Field of view", fov, 2, v -> fov = Math.clamp(v, 15, 110));
+            row(g, "Field of view", fov, 2, v -> fov = Math.clamp(v, 10, 110));
             row(g, "Roll", roll, 5, v -> roll = Math.clamp(v, -180, 180));
-            row(g, "Focus", focus, .25f, v -> focus = Math.clamp(v, .25f, 96));
-            row(g, "Lens blur", blur, .5f, v -> blur = Math.clamp(v, 0, 8));
             button(g, "F   Aim at player", this::focusSubject);
             button(g, "Reset portrait", this::portrait);
+            button(g, "G   Grid   " + (grid ? "On" : "Off"), () -> grid = !grid);
+            button(g, "Collision   " + (collision ? "On" : "Off"), () -> collision = !collision);
         } else if (tab == 1) {
+            row(g, "Aperture", "f/" + lens.aperture(), () -> lens.step(-1), () -> lens.step(1));
+            row(g, "Lens mm", lens.focalLength(fov, aspect()), 5, v -> fov = lens.fieldOfView(v, aspect()));
+            row(g, "Sensor mm", lens.sensor, 4, v -> {
+                float focal = lens.focalLength(fov, aspect());
+                lens.sensor = Math.clamp(v, 12, 70);
+                fov = lens.fieldOfView(focal, aspect());
+            });
+            row(g, autofocus ? "Auto" : focusPoint == null ? "Manual" : "Locked", distance(), .25f, this::manual);
+            button(g, "Peaking   " + (lens.peaking ? "On" : "Off"), () -> lens.peaking = !lens.peaking);
+            button(g, "Depth of field   " + (lens.enabled ? "On" : "Off"), () -> lens.enabled = !lens.enabled);
+        } else if (tab == 2) {
             row(g, StudioLook.PRESETS.get(preset).name(), "", () -> cycle(-1), () -> cycle(1));
             row(g, "Intensity", strength, .1f, v -> strength = Math.clamp(v, 0, 1));
             row(g, "Exposure", exposure, .1f, v -> exposure = Math.clamp(v, -2, 2));
-            row(g, "Lights", light, .25f, v -> light = Math.clamp(v, 0, 3));
-            row(g, "Lens blur", blur, .5f, v -> blur = Math.clamp(v, 0, 8));
+            row(g, "All lights", light, .25f, v -> light = Math.clamp(v, 0, 3));
             button(g, "Reset look", this::applyPreset);
-        } else {
-            button(g, "G   Grid   " + (grid ? "On" : "Off"), () -> grid = !grid);
-            button(g, "Collision   " + (collision ? "On" : "Off"), () -> collision = !collision);
-            button(g, "Focus center block", this::focusCenter);
-            button(g, "F   Aim at player", this::focusSubject);
-            button(g, "Reset portrait", this::portrait);
             button(g, "H   Hide controls", () -> hidden = true);
+        } else {
+            lighting(g);
         }
         button(g, original ? "B   Show edit" : "B   Show original", () -> original = !original);
         button(g, "Enter   Take photo", this::shoot);
         if (left > 145) {
+            g.text(font, tab == 3 ? "Drag   Place light" : "Click   Lock focus", 7, height-65, GOLD);
+            g.text(font, tab == 3 ? "Drag + wheel   Depth" : "C   Center autofocus", 7, height-54, WHITE);
             g.text(font, "WASD   Fly    Q/E   Height", 7, height-43, WHITE);
             g.text(font, "Right drag   Look around", 7, height-32, WHITE);
             g.text(font, "Shift   Precision", 7, height-21, WHITE);
             g.text(font, "H   Hide    Esc   Exit", 7, height-10, GOLD);
         }
         if (System.nanoTime() < expiry) g.text(font, status, 7, 7, GOLD);
+    }
+
+    private void lighting(GuiGraphicsExtractor g) {
+        var lamp = studio.current();
+        int count = studio.lamps.size();
+        row(g, "Light", (studio.selected + 1) + " / " + count,
+                () -> studio.selected = Math.floorMod(studio.selected-1, count),
+                () -> studio.selected = (studio.selected+1) % count);
+        g.fill(left+38, top+34, left+48, top+step+26, lamp.swatch());
+        if (studio.colorPage) {
+            row(g, "Red", lamp.red, .1f, v -> lamp.red = Math.clamp(v, 0, 1));
+            row(g, "Green", lamp.green, .1f, v -> lamp.green = Math.clamp(v, 0, 1));
+            row(g, "Blue", lamp.blue, .1f, v -> lamp.blue = Math.clamp(v, 0, 1));
+            row(g, "Depth", depth(lamp.position), .25f, v -> {
+                float z = depth(lamp.position);
+                lamp.position = lamp.position.add(worldDirection(0, 0, z-Math.clamp(v, .15f, 96)));
+            });
+            button(g, "<   Light settings", () -> studio.colorPage = false);
+        } else {
+            row(g, "Rig", studio.custom ? "Custom" : LightStudio.NAMES[studio.rig], () -> aimRig(studio.rig-1), () -> aimRig(studio.rig+1));
+            row(g, "Power", lamp.power, .25f, v -> lamp.power = Math.clamp(v, 0, 6));
+            row(g, "Reach", lamp.reach, .5f, v -> lamp.reach = Math.clamp(v, 1, 24));
+            row(g, "Beam", lamp.beam == 0 ? "Point" : (int)lamp.beam + " deg",
+                    () -> lamp.beam = lamp.beam <= 15 ? 0 : lamp.beam-5,
+                    () -> lamp.beam = lamp.beam == 0 ? 15 : Math.min(150, lamp.beam+5));
+            button(g, "Color and depth   >", () -> studio.colorPage = true);
+        }
     }
 
     private void cycle(int direction) {
@@ -246,11 +383,26 @@ public final class PhotoScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
         if (hidden || capture > 0 || event.button() != 0) return false;
         double x = event.x()-left, y = event.y()-top;
-        if (x < 0 || x >= 144 || y < 14) return false;
-        if (y < 30) tab = (int) x/48;
+        if (x < 0 || x >= 144 || y < 0 || y >= 30 + 8 * step) {
+            if (tab == 3) {
+                studio.dragging = true;
+                int hit = marker(null, event.x(), event.y());
+                if (hit >= 0) studio.selected = hit;
+                else dragLamp(event.x(), event.y());
+            } else {
+                autofocus = false;
+                focusPoint = pick(event.x(), event.y());
+            }
+            return true;
+        }
+        if (y < 14) return false;
+        if (y < 30) tab = (int) x/36;
         else {
             int index = 2 * ((int)(y-30)/step) + (x >= 126 ? 1 : 0);
-            if (index < actions.size()) actions.get(index).run();
+            if (index < actions.size()) {
+                if (tab == 3 && index < 10 && index >= (studio.colorPage ? 2 : 4)) studio.custom = true;
+                actions.get(index).run();
+            }
         }
         return true;
     }

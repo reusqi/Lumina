@@ -42,7 +42,11 @@ public record StudioLook(String name, float strength, float exposure, float temp
     public record Settings(StudioLook style, float distance, Vec3 point, UUID player, int tick,
                            boolean fullRange, boolean pinned) {}
 
-    public record Frame(Vec3 anchor, float distance, StudioLook style) {}
+    public record Frame(Vec3 anchor, float distance, StudioLook style, float lensRadius, boolean peaking) {
+        public Frame(Vec3 anchor, float distance, StudioLook style) {
+            this(anchor, distance, style, -1, false);
+        }
+    }
 
     private static final List<Light> OFF = List.of(
             new Light(-2, 1.5f, 2, 6, 1, .72f, .4f, 0, 0),
