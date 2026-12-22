@@ -28,7 +28,7 @@ public class PostPassMixin {
         Vector3f focus = world ? camera.viewRotationMatrix.transformPosition(frame.anchor().subtract(camera.pos).toVector3f())
                 : new Vector3f(0, 0, -frame.distance());
         try (var stack = MemoryStack.stackPush()) {
-            var data = stack.calloc(512);
+            var data = stack.calloc(528);
             new Matrix4f(camera.projectionMatrix).invert().get(data);
             data.position(64);
             data.putFloat(focus.x).putFloat(focus.y).putFloat(focus.z).putFloat(look.blur());
@@ -48,7 +48,10 @@ public class PostPassMixin {
             for (var lamp : look.lights()) data.putFloat(lamp.cone());
             data.position(496);
             data.putFloat(frame.lensRadius()).putFloat(frame.distance()).putFloat(frame.peaking() ? 1 : 0)
-                    .putFloat(look.lights().size()).flip();
+                    .putFloat(look.lights().size());
+            var effects = frame.effects();
+            data.putFloat(effects.glow()).putFloat(effects.grain()).putFloat(effects.fringe())
+                    .putFloat(effects.divider()).flip();
             var buffer = RenderSystem.getDevice().createBuffer(() -> "Lumina studio", GpuBuffer.USAGE_UNIFORM, data);
             customUniforms.put("LuminaStudio", buffer);
             previous.close();

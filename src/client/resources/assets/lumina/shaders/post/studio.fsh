@@ -15,6 +15,7 @@ layout(std140) uniform LuminaStudio {
     vec4 colors[10];
     vec4 cones[3];
     vec4 lens;
+    vec4 effects;
 };
 
 vec3 positionAt(vec2 uv) {
@@ -65,6 +66,18 @@ vec3 grade(vec3 c) {
     return min(c, vec3(0.88)) + 0.12 * (1.0 - exp(-shoulder / 0.12));
 }
 
+vec3 glow(vec2 uv) {
+    vec2 pixel = 1.0 / vec2(textureSize(InSampler, 0));
+    vec3 light = vec3(0.0);
+    for (int i = 0; i < 16; ++i) {
+        float angle = float(i) * 2.399963;
+        vec2 delta = vec2(cos(angle), sin(angle)) * (1.5 + float(i)) * pixel;
+        vec3 sampleColor = texture(InSampler, clamp(uv + delta, 0.0, 1.0)).rgb;
+        light += sampleColor * smoothstep(0.6, 0.98, max(sampleColor.r, max(sampleColor.g, sampleColor.b)));
+    }
+    return light * (0.65 / 16.0);
+}
+
 void main() {
     vec3 p = positionAt(texCoord);
     vec4 source = texture(InSampler, texCoord);
@@ -99,9 +112,22 @@ void main() {
         base /= weight;
     }
     base += (base + 0.19) * illuminate(p, n);
-    vec3 finalColor = mix(source.rgb, grade(base), finish.x);
+    if (effects.x > 0.0) base += glow(texCoord) * effects.x;
+    if (effects.z > 0.0) {
+        vec2 axis = texCoord - vec2(0.5);
+        vec2 offset = axis * dot(axis, axis) * 0.012 * effects.z;
+        base.r += texture(InSampler, clamp(texCoord + offset, 0.0, 1.0)).r - source.r;
+        base.b += texture(InSampler, clamp(texCoord - offset, 0.0, 1.0)).b - source.b;
+    }
+    vec3 edited = grade(base);
+    if (effects.y > 0.0) {
+        float noise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        edited += (noise - 0.5) * 0.12 * effects.y;
+    }
+    vec3 finalColor = mix(source.rgb, edited, finish.x);
     if (lens.z > 0.5 && defocus < 0.1 && radius < 1.2) {
         finalColor = mix(finalColor, vec3(0.1, 1.0, 0.55), smoothstep(0.06, 0.25, edge));
     }
+    if (texCoord.x < effects.w) finalColor = source.rgb;
     fragColor = vec4(finalColor, source.a);
 }

@@ -180,6 +180,11 @@
             "name": "Lens",
             "type": "vec4",
             "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Effects",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
           }
         ]
       }

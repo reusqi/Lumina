@@ -26,7 +26,13 @@ public final class PhotoScreen extends Screen {
     private final boolean hudHidden;
     private long previous;
     private int preset = 1, tab, capture;
-    private float focus, strength = 1, light = 1, exposure;
+    private float focus, light = 1, divider = .5f;
+    private final PhotoGrade grade = new PhotoGrade();
+    private static final String[] GROUPS = {"Color", "Tone", "Effects"};
+    private static final PhotoGrade.Control[] CONTROLS = PhotoGrade.Control.values();
+    private boolean confirmSave, split, draggingDivider;
+    private String gradeName;
+    private int page, slot = 1;
     private final PhotoLens lens = new PhotoLens();
     private final LightStudio studio = new LightStudio();
     private Vec3 focusPoint;
@@ -73,20 +79,19 @@ public final class PhotoScreen extends Screen {
 
     private void applyPreset() {
         if (studio.rig == 0 && !studio.custom) aimRig(0);
-        light = strength = 1;
-        exposure = 0;
+        light = 1;
+        grade.reset(StudioLook.PRESETS.get(preset));
+        gradeName = StudioLook.PRESETS.get(preset).name();
         original = false;
     }
 
     StudioLook.Frame frame() {
         if (original) return null;
-        var s = StudioLook.PRESETS.get(preset);
         var lamps = studio.lamps.stream().map(l -> l.relative(studio.target, light)).toList();
-        var edit = new StudioLook(s.name(), strength, s.exposure() + exposure, s.temperature(), s.tint(),
-                s.contrast(), s.saturation(), s.shadows(), s.highlights(), s.fade(), s.vignette(), s.split(), 0, lamps);
+        var edit = grade.style(gradeName, lamps);
         float d = distance();
         return new StudioLook.Frame(studio.target, d, edit, lens.radius(fov, aspect(), d),
-                lens.peaking && !hidden && capture == 0);
+                lens.peaking && !hidden && capture == 0, grade.effects(split && !hidden && capture == 0 ? divider : 0));
     }
 
     private int axis(int positive, int negative) {
@@ -202,6 +207,10 @@ public final class PhotoScreen extends Screen {
     }
 
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (event.isLeftMouse() && draggingDivider) {
+            draggingDivider = false;
+            return true;
+        }
         if (event.isLeftMouse() && studio.dragging) {
             studio.dragging = false;
             return true;
@@ -214,6 +223,7 @@ public final class PhotoScreen extends Screen {
         if (!keys.add(key)) return true;
         if (key == KEY_ESCAPE || PhotoMode.OPEN.matches(event)) onClose();
         else if (key == KEY_H) hidden = !hidden;
+        else if (key == KEY_X) compare();
         else if (key == KEY_B) original = !original;
         else if (key == KEY_G) grid = !grid;
         else if (key == KEY_C) autofocus = !autofocus;
@@ -228,6 +238,10 @@ public final class PhotoScreen extends Screen {
     }
 
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (draggingDivider && event.isLeftMouse()) {
+            divider = (float) Math.clamp(event.x()/width, .05, .95);
+            return true;
+        }
         if (studio.dragging && event.isLeftMouse() && tab == 3) {
             dragLamp(event.x(), event.y());
             return true;
@@ -266,6 +280,13 @@ public final class PhotoScreen extends Screen {
         fly();
         if (autofocus) focusPoint = pick(width*.5, height*.5);
         if (hidden) return;
+        if (split && !original) {
+            int x = Math.round(width * divider);
+            g.fill(x, 0, x+1, height, GOLD);
+            g.fill(x-4, height/2-9, x+5, height/2+9, GOLD);
+            g.text(font, "Original", Math.max(3, x-53), 9, WHITE);
+            g.text(font, "Edit", x+7, 9, GOLD);
+        }
         if (grid) for (int i = 1; i <= 2; i++) {
             g.fill(width*i/3, 0, width*i/3+1, height, 0x70ffffff);
             g.fill(0, height*i/3, width, height*i/3+1, 0x70ffffff);
@@ -304,18 +325,14 @@ public final class PhotoScreen extends Screen {
             button(g, "Peaking   " + (lens.peaking ? "On" : "Off"), () -> lens.peaking = !lens.peaking);
             button(g, "Depth of field   " + (lens.enabled ? "On" : "Off"), () -> lens.enabled = !lens.enabled);
         } else if (tab == 2) {
-            row(g, StudioLook.PRESETS.get(preset).name(), "", () -> cycle(-1), () -> cycle(1));
-            row(g, "Intensity", strength, .1f, v -> strength = Math.clamp(v, 0, 1));
-            row(g, "Exposure", exposure, .1f, v -> exposure = Math.clamp(v, -2, 2));
-            row(g, "All lights", light, .25f, v -> light = Math.clamp(v, 0, 3));
-            button(g, "Reset look", this::applyPreset);
-            button(g, "H   Hide controls", () -> hidden = true);
+            lookControls(g);
         } else {
             lighting(g);
         }
         button(g, original ? "B   Show edit" : "B   Show original", () -> original = !original);
         button(g, "Enter   Take photo", this::shoot);
         if (left > 145) {
+            g.text(font, "X   Split preview", 7, height-76, GOLD);
             g.text(font, tab == 3 ? "Drag   Place light" : "Click   Lock focus", 7, height-65, GOLD);
             g.text(font, tab == 3 ? "Drag + wheel   Depth" : "C   Center autofocus", 7, height-54, WHITE);
             g.text(font, "WASD   Fly    Q/E   Height", 7, height-43, WHITE);
@@ -324,6 +341,74 @@ public final class PhotoScreen extends Screen {
             g.text(font, "H   Hide    Esc   Exit", 7, height-10, GOLD);
         }
         if (System.nanoTime() < expiry) g.text(font, status, 7, 7, GOLD);
+    }
+
+    private void control(GuiGraphicsExtractor g, PhotoGrade.Control control) {
+        row(g, control.label, grade.get(control), control.step, value -> {
+            grade.set(control, value);
+            gradeName = "Custom";
+            original = false;
+        });
+    }
+
+    private void compare() {
+        split = !split;
+        original = false;
+        draggingDivider = false;
+    }
+
+    private void lookControls(GuiGraphicsExtractor g) {
+        if (page == 0) {
+            row(g, gradeName, "", () -> cycle(-1), () -> cycle(1));
+            control(g, PhotoGrade.Control.STRENGTH);
+            control(g, PhotoGrade.Control.EXPOSURE);
+            row(g, "All lights", light, .25f, v -> light = Math.clamp(v, 0, 3));
+            button(g, "Color and effects   >", () -> page = 1);
+            button(g, "Save / load / reset   >", () -> page = 4);
+        } else if (page == 4) {
+            row(g, "Grade", "Slot " + slot, () -> changeSlot(-1), () -> changeSlot(1));
+            button(g, confirmSave ? "Confirm overwrite" : "Save grade", this::saveGrade);
+            button(g, "Load grade", this::loadGrade);
+            button(g, "Reset grade", () -> {
+                grade.reset(StudioLook.PRESETS.get(preset));
+                gradeName = StudioLook.PRESETS.get(preset).name();
+                confirmSave = original = false;
+            });
+            button(g, "X   Split preview", this::compare);
+            button(g, "<   Back to looks", () -> {
+                confirmSave = false;
+                page = 0;
+            });
+        } else {
+            row(g, "Adjust", GROUPS[page-1], () -> page = page == 1 ? 3 : page-1, () -> page = page == 3 ? 1 : page+1);
+            for (int i = 0; i < 4; i++) control(g, CONTROLS[(page-1)*4+i]);
+            button(g, "<   Back to looks", () -> page = 0);
+        }
+    }
+
+    private void changeSlot(int delta) {
+        slot = 1 + Math.floorMod(slot-1+delta, 4);
+        confirmSave = false;
+    }
+
+    private void saveGrade() {
+        if (!confirmSave && grade.exists(slot)) {
+            confirmSave = true;
+            return;
+        }
+        status = grade.save(slot) ? "Saved grade to slot " + slot : "Could not save grade";
+        expiry = System.nanoTime() + 3000000000L;
+        confirmSave = false;
+    }
+
+    private void loadGrade() {
+        confirmSave = false;
+        if (grade.load(slot)) {
+            original = false;
+            gradeName = "Slot " + slot;
+            status = "Loaded grade from slot " + slot;
+        } else status = "No valid grade in slot " + slot;
+        expiry = System.nanoTime() + 3000000000L;
     }
 
     private void lighting(GuiGraphicsExtractor g) {
@@ -387,6 +472,10 @@ public final class PhotoScreen extends Screen {
         if (hidden || capture > 0 || !event.isLeftMouse()) return false;
         double x = event.x()-left, y = event.y()-top;
         if (x < 0 || x >= 144 || y < 0 || y >= 30 + 8 * step) {
+            if (split && !original && Math.abs(event.x()-width*divider) <= 7) {
+                draggingDivider = true;
+                return true;
+            }
             if (tab == 3) {
                 studio.dragging = true;
                 int hit = marker(null, event.x(), event.y());
@@ -399,7 +488,12 @@ public final class PhotoScreen extends Screen {
             return true;
         }
         if (y < 14) return false;
-        if (y < 30) tab = (int) x/36;
+        if (y < 30) {
+            confirmSave = false;
+            page = 0;
+            tab = (int) x/36;
+            actions.clear();
+        }
         else {
             int index = 2 * ((int)(y-30)/step) + (x >= 126 ? 1 : 0);
             if (index < actions.size()) {

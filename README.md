@@ -20,6 +20,18 @@ Pick a rig with the arrows on the Rig row. Portrait, Neon and Firelight aim at t
 
 Use Beam to switch between a point light and a spotlight. Color and depth exposes RGB channels and camera-space depth. Lights stay fixed in the world when the camera moves. The controls and markers disappear during capture.
 
+## Color grading
+
+Open **Look** and choose a starting preset. Set its intensity and exposure, then open **Color and effects**. Use the arrows beside **Adjust** to switch pages.
+
+- **Color** adjusts temperature, tint, saturation and contrast.
+- **Tone** adjusts shadows, highlights, fade and split toning.
+- **Effects** adjusts vignette, highlight glow, film grain and color fringing.
+
+Press **X** and drag the gold divider to compare the original on the left with your edit on the right. Capturing during split preview saves the full edit. Press **B** for a full original and capture that view to save an unprocessed comparison.
+
+Under **Look → Save / load / reset**, choose one of four slots. Saving to an occupied slot asks for a second click. Saved grades include the color and effects settings, exposure and intensity. Loading leaves camera, focus and lights in place. Reset restores the grade from the last selected built-in preset. Files live in config/lumina/photo-grade-1.json through photo-grade-4.json.
+
 ## Shortcuts
 
 | Control | Action |
@@ -32,11 +44,12 @@ Use Beam to switch between a point light and a spotlight. Color and depth expose
 | C | Toggle center autofocus |
 | G | Toggle thirds grid |
 | H | Hide or show controls and guides |
+| X | Drag the original and edit divider |
 | B | Compare with the unprocessed image |
 | Enter | Save the current view at window resolution to screenshots |
 | Esc or K | Resume play |
 
-Photo settings reset on exit. Captures exclude the photo controls and grid. Lighting uses the visible scene depth and does not cast shadows. An open LAN world or multiplayer server cannot be paused with this tool.
+Unsaved photo settings reset on exit. Captures exclude the photo controls and grid. Lighting uses the visible scene depth and does not cast shadows. An open LAN world or multiplayer server cannot be paused with this tool.
 
 ## Development
 
