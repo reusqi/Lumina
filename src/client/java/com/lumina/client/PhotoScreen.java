@@ -27,8 +27,9 @@ public final class PhotoScreen extends Screen {
     private int preset = 1, tab, capture;
     private float focus, light = 1, divider = .5f;
     private final PhotoGrade grade = new PhotoGrade();
-    private static final String[] GROUPS = {"Color", "Tone", "Effects"};
+    private static final String[] GROUPS = {"Color", "Tone", "Effects", "Cinema", "Art"};
     private static final PhotoGrade.Control[] CONTROLS = PhotoGrade.Control.values();
+    private boolean cinematic = true;
     private boolean confirmSave, split, draggingDivider;
     private String gradeName;
     private int page, slot = 1;
@@ -110,7 +111,7 @@ public final class PhotoScreen extends Screen {
         var edit = colors.style(name, lamps);
         float d = distance();
         return new StudioLook.Frame(target, d, edit, lens.radius(fov, aspect(), d),
-                lens.peaking && !hidden && capture == 0, colors.effects(split && !hidden && capture == 0 ? divider : 0));
+                lens.peaking && !hidden && capture == 0, colors.effects(split && !hidden && capture == 0 ? divider : 0, cinematic));
     }
 
     private int axis(int positive, int negative) {
@@ -255,6 +256,12 @@ public final class PhotoScreen extends Screen {
         int key = event.key();
         if (!keys.add(key)) return true;
         if (key == KEY_ESCAPE || PhotoMode.OPEN.matches(event)) onClose();
+        else if (key == KEY_V) toggleCinema();
+        else if (key == KEY_R) {
+            tab = 2;
+            page = 4;
+            confirmSave = false;
+        }
         else if (key == KEY_J) showKeys = !showKeys;
         else if (key == KEY_H) hidden = !hidden;
         else if (key == KEY_X) compare();
@@ -388,7 +395,8 @@ public final class PhotoScreen extends Screen {
             "WASD   Fly    Q/E   Height",
             "Right drag   Look around",
             "Shift   Fine adjustments",
-            "X   Split     Enter   Photo"
+            "X   Split     Enter   Photo",
+            "R   Cinema    V   Bypass"
         };
         int y = height-x-17;
         int size = 144;
@@ -404,8 +412,24 @@ public final class PhotoScreen extends Screen {
         g.text(font, "H Hide   Esc Exit", x+55, y+5, WHITE, false);
     }
 
+    private void toggleCinema() {
+        original = false;
+        cinematic = !cinematic;
+        status = cinematic ? "Cinema enabled" : "Cinema bypassed";
+        expiry = System.nanoTime() + 1600000000L;
+    }
+
+    private void filter(int step) {
+        int current = Math.round(grade.get(PhotoGrade.Control.FILTER));
+        grade.set(PhotoGrade.Control.FILTER, Math.floorMod(current+step, PhotoGrade.FILTER_NAMES.length));
+        gradeName = "Custom";
+        original = false;
+        cinematic = true;
+    }
+
     private void control(GuiGraphicsExtractor g, PhotoGrade.Control control) {
         slider(g, control.label, control.min, control.max, grade.get(control), control.step, value -> {
+            if (page == 4 || page == 5) cinematic = true;
             grade.set(control, value);
             gradeName = "Custom";
             original = false;
@@ -428,8 +452,8 @@ public final class PhotoScreen extends Screen {
             control(g, PhotoGrade.Control.EXPOSURE);
             slider(g, "All lights", 0, 3, light, .25f, v -> light = Math.clamp(v, 0, 3));
             panel.action(g, "Color and effects   >", () -> page = 1);
-            panel.action(g, "Save / load / reset   >", () -> page = 4);
-        } else if (page == 4) {
+            panel.action(g, "Save / load / reset   >", () -> page = 6);
+        } else if (page == 6) {
             panel.choice(g, "Grade", "Slot " + slot, () -> changeSlot(-1), () -> changeSlot(1));
             panel.action(g, confirmSave ? "Confirm overwrite" : "Save grade", this::saveGrade);
             panel.action(g, "Load grade", this::loadGrade);
@@ -444,8 +468,16 @@ public final class PhotoScreen extends Screen {
                 page = 0;
             });
         } else {
-            panel.choice(g, "Adjust", GROUPS[page-1], () -> page = page == 1 ? 3 : page-1, () -> page = page == 3 ? 1 : page+1);
-            for (int i = 0; i < 4; i++) control(g, CONTROLS[(page-1)*4+i]);
+            panel.choice(g, "Adjust", GROUPS[page-1], () -> page = page == 1 ? GROUPS.length : page-1, () -> page = page == GROUPS.length ? 1 : page+1);
+            if (page == 5) {
+                var name = PhotoGrade.FILTER_NAMES[Math.round(grade.get(PhotoGrade.Control.FILTER))];
+                panel.choice(g, "Filter", name, () -> filter(-1), () -> filter(1));
+                control(g, PhotoGrade.Control.AMOUNT);
+                control(g, PhotoGrade.Control.DETAIL);
+                panel.action(g, "V   Cinema   " + (cinematic ? "On" : "Off"), this::toggleCinema);
+            } else {
+                for (int i = 0; i < 4; i++) control(g, CONTROLS[(page-1)*4+i]);
+            }
             panel.action(g, "<   Back to looks", () -> page = 0);
         }
     }
@@ -468,6 +500,7 @@ public final class PhotoScreen extends Screen {
     private void loadGrade() {
         confirmSave = false;
         if (grade.load(slot)) {
+            cinematic = true;
             original = false;
             gradeName = "Slot " + slot;
             status = "Loaded grade from slot " + slot;

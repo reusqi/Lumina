@@ -4,7 +4,7 @@ A client-side photo mode for Minecraft Java 26.4. Install Fabric Loader and Fabr
 
 ## Take a photo
 
-Open a private single-player world and press **K**. Change the binding under Controls → Key Binds → Gameplay → Lumina Photo Mode. Mod Menu can also open Photo Mode from the world.
+Open a private single-player world and press **K** (**Y** with Iris on a fresh install). If your old binding overlaps Iris Toggle Shaders, rebind Lumina to Y. Change the binding under Controls → Key Binds → Gameplay → Lumina Photo Mode. Mod Menu can also open Photo Mode from the world.
 
 The game pauses and starts with an Amber Coast portrait. Use Cam for field of view, roll, the grid and basic collision. Look adjusts the grade and overall light intensity.
 
@@ -39,6 +39,12 @@ Open **Look** and hover over a landscape tile to preview that preset on the enti
 - **Color** adjusts temperature, tint, saturation and contrast.
 - **Tone** adjusts shadows, highlights, fade and split toning.
 - **Effects** adjusts vignette, highlight glow, film grain and color fringing.
+- **Cinema** adjusts bokeh, soft light, sun rays and diffusion.
+- **Art** offers Gouache, Sketch, Halftone and Noir. Adjust Mix and Scale, or select Off.
+
+Press **R** to open Cinema. Try a sunset with the sun visible through trees and a close subject in focus. Sun rays use the depth visible on screen and fade near the edge of the frame. Widen the aperture for brighter out-of-focus highlights. Soft light adjusts studio lights. Diffusion softens bright areas.
+
+Press **V** to compare the same shot with Cinema and Art bypassed. The lens, base grade, scene and light positions stay in place. Press Enter in each state to save a matched pair. High blur and art filters can reduce frame rate. Existing grade saves load with the new effects at zero.
 
 Press **X** and drag the gold divider to compare the original on the left with your edit on the right. Capturing during split preview saves the full edit. Press **B** for a full original and capture that view to save an unprocessed comparison.
 
@@ -58,9 +64,11 @@ Under **Look → Save / load / reset**, choose one of four slots. Saving to an o
 | J | Expand or collapse the shortcut list |
 | H | Hide or show controls and guides |
 | X | Drag the original and edit divider |
+| R | Open Cinema |
+| V | Toggle Cinema and Art |
 | B | Compare with the unprocessed image |
 | Enter | Save the current view as a PNG in screenshots |
-| Esc or K | Resume play |
+| Esc or Photo Mode key | Resume play |
 
 Unsaved photo settings reset on exit. Captures exclude the photo controls and grid. Lighting uses the visible scene depth and does not cast shadows. An open LAN world or multiplayer server cannot be paused with this tool.
 

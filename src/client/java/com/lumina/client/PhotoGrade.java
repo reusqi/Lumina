@@ -25,6 +25,13 @@ final class PhotoGrade {
         GLOW("Glow", 0, 1, .1f),
         GRAIN("Film grain", 0, 1, .1f),
         FRINGE("Fringe", 0, 1, .1f),
+        BOKEH("Bokeh", 0, 1, .1f),
+        SOFTNESS("Soft light", 0, 1, .1f),
+        RAYS("Sun rays", 0, 1, .1f),
+        DIFFUSION("Diffusion", 0, 1, .1f),
+        FILTER("Filter", 0, 4, 1),
+        AMOUNT("Mix", 0, 1, .1f),
+        DETAIL("Scale", 0, 1, .1f),
         EXPOSURE("Exposure", -2, 2, .1f),
         STRENGTH("Intensity", 0, 1, .1f);
 
@@ -39,6 +46,7 @@ final class PhotoGrade {
         }
     }
 
+    static final String[] FILTER_NAMES = {"Off", "Gouache", "Sketch", "Halftone", "Noir"};
     private static final Gson JSON = new Gson();
     private static final Path DIRECTORY = FabricLoader.getInstance().getConfigDir().resolve("lumina");
     private final EnumMap<Control, Float> values = new EnumMap<>(Control.class);
@@ -57,6 +65,14 @@ final class PhotoGrade {
         values.put(Control.GLOW, 0f);
         values.put(Control.GRAIN, 0f);
         values.put(Control.FRINGE, 0f);
+        boolean neutral = s.equals(StudioLook.ORIGINAL);
+        values.put(Control.BOKEH, neutral ? 0f : .55f);
+        values.put(Control.SOFTNESS, neutral ? 0f : .45f);
+        values.put(Control.RAYS, neutral ? 0f : .48f);
+        values.put(Control.DIFFUSION, neutral ? 0f : .2f);
+        values.put(Control.FILTER, 0f);
+        values.put(Control.AMOUNT, 1f);
+        values.put(Control.DETAIL, .5f);
         values.put(Control.EXPOSURE, s.exposure());
         values.put(Control.STRENGTH, s.strength());
     }
@@ -75,7 +91,10 @@ final class PhotoGrade {
                 get(Control.HIGHLIGHTS), get(Control.FADE), get(Control.VIGNETTE), get(Control.SPLIT), 0, lights);
     }
 
-    StudioLook.Effects effects(float divider) {
+    StudioLook.Effects effects(float divider, boolean cinematic) {
+        if (cinematic) return new StudioLook.Effects(get(Control.GLOW), get(Control.GRAIN), get(Control.FRINGE), divider,
+                get(Control.BOKEH), get(Control.SOFTNESS), get(Control.RAYS), get(Control.DIFFUSION),
+                Math.round(get(Control.FILTER)), get(Control.AMOUNT), get(Control.DETAIL));
         return new StudioLook.Effects(get(Control.GLOW), get(Control.GRAIN), get(Control.FRINGE), divider);
     }
 
@@ -92,7 +111,7 @@ final class PhotoGrade {
             Files.createDirectories(DIRECTORY);
             Path temp = Files.createTempFile(DIRECTORY, "grade-", ".tmp");
             try {
-                Files.writeString(temp, JSON.toJson(new Saved(1, values)));
+                Files.writeString(temp, JSON.toJson(new Saved(2, values)));
                 Files.move(temp, file(slot), StandardCopyOption.REPLACE_EXISTING);
             } finally {
                 Files.deleteIfExists(temp);
@@ -106,7 +125,12 @@ final class PhotoGrade {
     boolean load(int slot) {
         try {
             var saved = JSON.fromJson(Files.readString(file(slot)), Saved.class);
-            if (saved == null || saved.version != 1 || saved.settings == null) return false;
+            if (saved == null || (saved.version != 1 && saved.version != 2) || saved.settings == null) return false;
+            if (saved.version == 1) {
+                for (var key : java.util.EnumSet.range(Control.BOKEH, Control.DETAIL)) saved.settings.put(key, 0f);
+                saved.settings.put(Control.AMOUNT, 1f);
+                saved.settings.put(Control.DETAIL, .5f);
+            }
             for (var control : Control.values()) {
                 var value = saved.settings.get(control);
                 if (value == null || !Float.isFinite(value) || value < control.min || value > control.max) return false;

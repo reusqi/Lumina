@@ -28,7 +28,7 @@ public class PostPassMixin {
         Vector3f focus = world ? camera.viewRotationMatrix.transformPosition(frame.anchor().subtract(camera.pos).toVector3f())
                 : new Vector3f(0, 0, -frame.distance());
         try (var stack = MemoryStack.stackPush()) {
-            var data = stack.calloc(528);
+            var data = stack.calloc(576);
             new Matrix4f(camera.projectionMatrix).invert().get(data);
             data.position(64);
             data.putFloat(focus.x).putFloat(focus.y).putFloat(focus.z).putFloat(look.blur());
@@ -51,7 +51,19 @@ public class PostPassMixin {
                     .putFloat(look.lights().size());
             var effects = frame.effects();
             data.putFloat(effects.glow()).putFloat(effects.grain()).putFloat(effects.fringe())
-                    .putFloat(effects.divider()).flip();
+                    .putFloat(effects.divider());
+            data.putFloat(effects.bokeh()).putFloat(effects.softness()).putFloat(effects.rays()).putFloat(effects.diffusion());
+            data.putFloat(effects.filter()).putFloat(effects.amount()).putFloat(effects.detail()).putFloat(0);
+            var sky = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.skyRenderState;
+            float altitude = (float) Math.cos(sky.sunAngle);
+            var sun = new org.joml.Vector4f(-(float)Math.sin(sky.sunAngle), altitude, 0, 0);
+            camera.viewRotationMatrix.transform(sun);
+            camera.projectionMatrix.transform(sun);
+            if (sun.w > .01f && altitude > -.08f) {
+                data.putFloat(.5f+.5f*sun.x/sun.w).putFloat(.5f+.5f*sun.y/sun.w)
+                        .putFloat(sky.rainBrightness).putFloat(Math.clamp(altitude, 0, 1));
+            } else data.position(576);
+            data.flip();
             var buffer = RenderSystem.getDevice().createBuffer(() -> "Lumina studio", GpuBuffer.USAGE_UNIFORM, data);
             customUniforms.put("LuminaStudio", buffer);
             previous.close();

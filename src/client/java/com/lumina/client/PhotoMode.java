@@ -11,7 +11,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 
 public final class PhotoMode implements ClientModInitializer {
     static final boolean REPLAY = FabricLoader.getInstance().isModLoaded("flashback");
-    static final KeyMapping OPEN = new KeyMapping("key.lumina.photo", InputConstants.KEY_K, KeyMapping.Category.GAMEPLAY);
+    private static final int DEFAULT_KEY = FabricLoader.getInstance().isModLoaded("iris") ? InputConstants.KEY_Y : InputConstants.KEY_K;
+    static final KeyMapping OPEN = new KeyMapping("key.lumina.photo", DEFAULT_KEY, KeyMapping.Category.GAMEPLAY);
     public static StudioLook.Frame rendering;
 
     public void onInitializeClient() {

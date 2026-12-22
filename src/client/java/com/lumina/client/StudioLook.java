@@ -42,7 +42,13 @@ public record StudioLook(String name, float strength, float exposure, float temp
     public record Settings(StudioLook style, float distance, Vec3 point, UUID player, int tick,
                            boolean fullRange, boolean pinned) {}
 
-    public record Effects(float glow, float grain, float fringe, float divider) {}
+    public record Effects(float glow, float grain, float fringe, float divider,
+                          float bokeh, float softness, float rays, float diffusion,
+                          int filter, float amount, float detail) {
+        public Effects(float glow, float grain, float fringe, float divider) {
+            this(glow, grain, fringe, divider, 0, 0, 0, 0, 0, 0, 0);
+        }
+    }
 
     public record Frame(Vec3 anchor, float distance, StudioLook style, float lensRadius, boolean peaking, Effects effects) {
         public Frame(Vec3 anchor, float distance, StudioLook style) {

@@ -185,6 +185,21 @@
             "name": "Effects",
             "type": "vec4",
             "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Cinema",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Art",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "Sun",
+            "type": "vec4",
+            "value": [0, 0, 0, 0]
           }
         ]
       }
