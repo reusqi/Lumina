@@ -22,6 +22,12 @@ Pick a rig with the arrows on the Rig row. Portrait, Neon and Firelight aim at t
 
 Use Beam to switch between a point light and a spotlight. Color and depth exposes RGB channels and camera-space depth. Lights stay fixed in the world when the camera moves. The controls and markers disappear during capture.
 
+## Volume and shadows
+
+Choose **Stage** in Light for two spotlights aimed at the focus point. Press **M** or open Light → Color and depth → Volume and shadows. Select a light and toggle Shadows to let opaque blocks and nearby living subjects block its light. Raise Fog light to scatter light along the beam. Sun mist adds daylight scattering across the local scene. Adjust Samples from 8 to 64 for a faster preview or smoother still. Press **N** to compare against the same lights with volume and shadows bypassed.
+
+The renderer traces direct light through a 48 × 48 × 48 block region around the rig target. Keep the subject, lamps and blockers inside it. Opaque full blocks cast hard shadows even outside the view. Living subjects use simplified boxes, with up to 16 boxes shared between them. Thin and transparent geometry can leak light. Shadowing affects Lumina lights and atmospheric scattering. Existing Minecraft lighting is preserved. The separate Cinema sun rays effect is screen-space. Turn it down when testing Sun mist alone.
+
 ## Scene Director
 
 Open **Scene** and use the arrows on the first row to switch pages. The controls affect the local photo preview and captures. They never send time, weather or entity commands to the world.
@@ -64,13 +70,15 @@ Under **Look → Save / load / reset**, choose one of four slots. Saving to an o
 | J | Expand or collapse the shortcut list |
 | H | Hide or show controls and guides |
 | X | Drag the original and edit divider |
+| M | Open Volume and shadows |
+| N | Toggle volume and shadows |
 | R | Open Cinema |
 | V | Toggle Cinema and Art |
 | B | Compare with the unprocessed image |
 | Enter | Save the current view as a PNG in screenshots |
 | Esc or Photo Mode key | Resume play |
 
-Unsaved photo settings reset on exit. Captures exclude the photo controls and grid. Lighting uses the visible scene depth and does not cast shadows. An open LAN world or multiplayer server cannot be paused with this tool.
+Unsaved photo settings reset on exit. Captures exclude the photo controls and grid. An open LAN world or multiplayer server cannot be paused with this tool.
 
 ## Development
 

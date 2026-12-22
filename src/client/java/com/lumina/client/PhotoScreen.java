@@ -35,6 +35,12 @@ public final class PhotoScreen extends Screen {
     private int page, slot = 1;
     public final SceneDirector scene = new SceneDirector();
     private final PhotoLens lens = new PhotoLens();
+    private final ShadowVolume volume = new ShadowVolume();
+
+    public void uploadVolume(java.nio.ByteBuffer data, net.minecraft.client.renderer.state.level.CameraRenderState camera, Vec3 target) {
+        volume.upload(data, camera, target, studio, scene);
+    }
+
     private final LightStudio studio = new LightStudio();
     private Vec3 focusPoint;
     private boolean autofocus;
@@ -257,6 +263,12 @@ public final class PhotoScreen extends Screen {
         if (!keys.add(key)) return true;
         if (key == KEY_ESCAPE || PhotoMode.OPEN.matches(event)) onClose();
         else if (key == KEY_V) toggleCinema();
+        else if (key == KEY_M) {
+            tab = 3;
+            studio.atmosphere = true;
+            original = false;
+        }
+        else if (key == KEY_N) toggleVolume();
         else if (key == KEY_R) {
             tab = 2;
             page = 4;
@@ -391,7 +403,7 @@ public final class PhotoScreen extends Screen {
         }
         String[] hints = {
             tab == 3 ? "Drag   Move light" : tab == 4 && scene.selecting() ? "Click   Hide subject" : "Click   Lock focus",
-            tab == 3 ? "Wheel   Light depth" : "C   Autofocus",
+            tab == 3 ? "M   Volume    N   Compare" : "C   Autofocus",
             "WASD   Fly    Q/E   Height",
             "Right drag   Look around",
             "Shift   Fine adjustments",
@@ -410,6 +422,13 @@ public final class PhotoScreen extends Screen {
         g.fill(x, y, x+size, y+17, 0xdf10121d);
         g.text(font, showKeys ? "J   Close" : "J   Keys", x+6, y+5, GOLD, false);
         g.text(font, "H Hide   Esc Exit", x+55, y+5, WHITE, false);
+    }
+
+    private void toggleVolume() {
+        original = false;
+        studio.active = !studio.active;
+        status = studio.active ? "Volume and shadows on" : "Volume and shadows off";
+        expiry = System.nanoTime() + 1600000000L;
     }
 
     private void toggleCinema() {
@@ -508,6 +527,12 @@ public final class PhotoScreen extends Screen {
         expiry = System.nanoTime() + 3000000000L;
     }
 
+    private void toggleShadows(LightStudio.Lamp lamp) {
+        studio.active = true;
+        studio.custom = true;
+        lamp.shadows = !lamp.shadows;
+    }
+
     private void lighting(GuiGraphicsExtractor g) {
         var lamp = studio.current();
         int count = studio.lamps.size();
@@ -515,7 +540,25 @@ public final class PhotoScreen extends Screen {
                 () -> studio.selected = Math.floorMod(studio.selected-1, count),
                 () -> studio.selected = (studio.selected+1) % count);
         panel.swatch(g, lamp.swatch());
-        if (studio.colorPage) {
+        if (studio.atmosphere) {
+            panel.choice(g, "Shadows", lamp.shadows ? "On" : "Off",
+                    () -> toggleShadows(lamp), () -> toggleShadows(lamp));
+            slider(g, "Fog light", 0, 1, lamp.fog, .05f, v -> {
+                lamp.fog = Math.clamp(v, 0, 1);
+                studio.active = true;
+            });
+            slider(g, "Sun mist", 0, 1, studio.sun, .05f, v -> {
+                studio.sun = Math.clamp(v, 0, 1);
+                studio.active = true;
+            });
+            panel.choice(g, "Samples", Integer.toString(studio.samples),
+                    () -> studio.samples = Math.max(8, studio.samples/2),
+                    () -> studio.samples = Math.min(64, studio.samples*2));
+            panel.action(g, "<   Light settings", () -> {
+                studio.atmosphere = false;
+                studio.colorPage = false;
+            });
+        } else if (studio.colorPage) {
             slider(g, "Red", 0, 1, lamp.red, .1f, v -> lamp.red = Math.clamp(v, 0, 1));
             slider(g, "Green", 0, 1, lamp.green, .1f, v -> lamp.green = Math.clamp(v, 0, 1));
             slider(g, "Blue", 0, 1, lamp.blue, .1f, v -> lamp.blue = Math.clamp(v, 0, 1));
@@ -523,7 +566,7 @@ public final class PhotoScreen extends Screen {
                 float z = depth(lamp.position);
                 lamp.position = lamp.position.add(worldDirection(0, 0, z-Math.clamp(v, .15f, 96)));
             });
-            panel.action(g, "<   Light settings", () -> studio.colorPage = false);
+            panel.action(g, "Volume and shadows  >", () -> studio.atmosphere = true);
         } else {
             panel.choice(g, "Rig", studio.custom ? "Custom" : LightStudio.NAMES[studio.rig], () -> aimRig(studio.rig-1), () -> aimRig(studio.rig+1));
             slider(g, "Power", 0, 6, lamp.power, .25f, v -> lamp.power = Math.clamp(v, 0, 6));

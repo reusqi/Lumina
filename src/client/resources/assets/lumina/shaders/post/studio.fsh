@@ -19,6 +19,12 @@ layout(std140) uniform LuminaStudio {
     vec4 cinema;
     vec4 art;
     vec4 sun;
+    mat4 toWorld;
+    vec4 eye;
+    vec4 mist[3];
+    vec4 medium;
+    vec4 bounds[32];
+    uvec4 voxels[864];
 };
 
 vec3 positionAt(vec2 uv) {
@@ -28,6 +34,114 @@ vec3 positionAt(vec2 uv) {
     #endif
     vec4 p = inverseProjection * vec4(uv * 2.0 - 1.0, depth, 1.0);
     return p.xyz / max(p.w, 0.000001);
+}
+
+vec3 safeInverse(vec3 v) {
+    return mix(vec3(-1.0), vec3(1.0), greaterThanEqual(v, vec3(0.0))) / max(abs(v), vec3(0.000001));
+}
+
+vec2 interval(vec3 origin, vec3 inv, vec3 halfSize) {
+    vec3 a = -origin * inv;
+    vec3 b = abs(inv) * halfSize;
+    vec3 lo = a - b;
+    vec3 hi = a + b;
+    return vec2(max(max(lo.x,lo.y),lo.z),min(min(hi.x,hi.y),hi.z));
+}
+
+float visibility(vec3 start, vec3 direction, float limit) {
+    vec3 inv = safeInverse(direction);
+    for (int k=0; k<int(medium.x); ++k) {
+        vec2 hit = interval(start-bounds[k*2].xyz,inv,bounds[k*2+1].xyz);
+        if (hit.x > 0.015 && hit.x < min(limit,hit.y)) return 0.0;
+    }
+    vec2 span = interval(start-vec3(24.0),inv,vec3(24.0));
+    limit = min(limit,span.y);
+    float t = max(0.0,span.x)+0.001;
+    if (limit <= t) return 1.0;
+    ivec3 cell = ivec3(floor(start+direction*t));
+    ivec3 stride = ivec3(sign(direction));
+    vec3 crossing = (vec3(cell)+step(vec3(0.0),direction)-start)*inv;
+    for (int k=0; k<84; ++k) {
+        if (any(lessThan(cell,ivec3(0))) || any(greaterThanEqual(cell,ivec3(48)))) break;
+        int index = cell.x+48*(cell.y+48*cell.z);
+        uint word = voxels[index>>7][(index>>5)&3];
+        if ((word & (1u << uint(index&31))) != 0u) return 0.0;
+        t = min(min(crossing.x,crossing.y),crossing.z);
+        if (t >= limit) break;
+        vec3 axis = step(crossing,vec3(t));
+        cell += ivec3(axis)*stride;
+        crossing += axis*abs(inv);
+    }
+    return 1.0;
+}
+
+float beamAt(int i, vec3 direction) {
+    float angle = radians(cones[i/4][i%4]*0.5);
+    if (angle <= 0.0) return 1.0;
+    vec3 axis = offsets[i].xyz / max(length(offsets[i].xyz),0.0001);
+    return smoothstep(cos(angle),cos(angle*(0.65-0.4*cinema.y)),dot(direction,axis));
+}
+
+float shadowAt(int i, vec3 p, vec3 direction, float distanceToLight) {
+    if ((int(eye.w) & (1<<i)) == 0) return 1.0;
+    return visibility(eye.xyz+mat3(toWorld)*p,mat3(toWorld)*direction,distanceToLight);
+}
+
+vec3 atmosphere(vec3 p, vec3 base) {
+    if (medium.w == 0.0) return base;
+    float depth = max(length(p),0.001);
+    vec3 ray = p / depth;
+    float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec3 scatterLight = vec3(0.0);
+    float optical = 0.0;
+    int steps = int(medium.y);
+    for (int i=0; i<int(lens.w); ++i) {
+        float density = mist[i/4][i%4];
+        if (density <= 0.0 || colors[i].w <= 0.0) continue;
+        vec3 center = focus.xyz+offsets[i].xyz;
+        float radius = offsets[i].w;
+        float along = dot(ray,center);
+        float chord = radius*radius-dot(center,center)+along*along;
+        if (chord <= 0.0) continue;
+        float nearT = max(0.0,along-sqrt(chord));
+        float farT = min(depth,along+sqrt(chord));
+        if (farT <= nearT) continue;
+        float ds = (farT-nearT)/float(steps);
+        float energy = 0.0;
+        for (int j=0; j<steps; ++j) {
+            float t = nearT+(float(j)+jitter)*ds;
+            vec3 q = ray*t;
+            vec3 delta = center-q;
+            float d = max(length(delta),0.0001);
+            vec3 dir = delta/d;
+            float falloff = max(0.0,1.0-d/radius);
+            float extinction = density*0.085*falloff*ds;
+            optical += extinction;
+            float cone = beamAt(i,dir);
+            if (cone <= 0.0) continue;
+            float phase = 0.91/pow(max(1.09-0.6*dot(ray,dir),0.49),1.5);
+            energy += exp(-density*0.085*(t-nearT))*extinction*phase*falloff*cone*shadowAt(i,q,dir,d);
+        }
+        scatterLight += energy*colors[i].rgb*colors[i].w;
+    }
+    vec3 solar = vec3(mist[2].zw,0.0);
+    if (medium.z > 0.0 && solar.y > 0.0) {
+        vec3 worldRay = mat3(toWorld)*ray;
+        vec2 span = interval(eye.xyz-vec3(24),safeInverse(worldRay),vec3(24));
+        float a = max(span.x,0.0);
+        float ds = max(min(depth,span.y)-a,0.0)/float(steps);
+        float tau = 0.052*medium.z*ds;
+        float light = 0.0;
+        for (int j=0; j<steps && ds>0.0; ++j) {
+            float u = float(j)+jitter;
+            vec3 q = eye.xyz+worldRay*(a+u*ds);
+            light += tau*exp(-tau*u)*visibility(q,solar,48.0);
+        }
+        optical += tau*float(steps);
+        float phase = 0.75/pow(max(1.25-dot(worldRay,solar),0.25),1.5);
+        scatterLight += light*min(phase,3.0)*mix(vec3(1,.5,.19),vec3(1,.96,.87),smoothstep(0.0,.6,solar.y));
+    }
+    return base*exp(-optical)+scatterLight;
 }
 
 vec3 illuminate(vec3 p, vec3 normal) {
@@ -42,12 +156,10 @@ vec3 illuminate(vec3 p, vec3 normal) {
         float wrap = cinema.y * 0.65;
         float diffuse = max(cosine+wrap, 0.0)/(1.0+wrap);
         diffuse *= 1.0 - 0.25*cinema.y;
-        float cone = 1.0;
-        if (cones[i / 4][i % 4] > 0.0) {
-            float angle = radians(cones[i / 4][i % 4] * 0.5);
-            vec3 axis = offsets[i].xyz / max(length(offsets[i].xyz), 0.0001);
-            cone = smoothstep(cos(angle), cos(angle * (0.65 - 0.4*cinema.y)), dot(direction, axis));
-        }
+        if (falloff <= 0.0 || diffuse <= 0.0) continue;
+        float cone = beamAt(i,direction);
+        if (cone <= 0.0) continue;
+        cone *= shadowAt(i,p+normal*0.008,direction,distanceToLight);
         result += colors[i].rgb * colors[i].w * falloff * falloff * diffuse * cone;
     }
     return result;
@@ -227,6 +339,7 @@ void main() {
         base += halo * effects.x;
         base += cinema.w * halo * (1.0-min(base, vec3(1.0))) * vec3(1.2,1.0,0.94);
     }
+    base = atmosphere(p,base);
     base = scatter(base, depth, size);
     if (effects.z > 0.0) {
         vec2 axis = texCoord - vec2(0.5);

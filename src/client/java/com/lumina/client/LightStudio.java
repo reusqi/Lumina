@@ -6,14 +6,19 @@ import java.util.List;
 
 final class LightStudio {
     static final int LIMIT = 10;
-    static final String[] NAMES = {"Preset", "Portrait", "Neon", "Firelight", "Off"};
+    static final String[] NAMES = {"Preset", "Portrait", "Neon", "Firelight", "Off", "Stage"};
     final List<Lamp> lamps = new ArrayList<>();
     int selected, rig;
     Vec3 target;
-    boolean dragging, colorPage, custom;
+    boolean dragging, colorPage, custom, atmosphere;
+    boolean active = true;
+    int samples = 16;
+    float sun;
 
     static final class Lamp {
         Vec3 position;
+        boolean shadows;
+        float fog;
         float red, green, blue, power, reach, beam;
 
         Lamp(Vec3 position, StudioLook.Light source) {
@@ -67,12 +72,21 @@ final class LightStudio {
             case 3 -> List.of(
                     new StudioLook.Light(-.8f, -.6f, 1.2f, 5, 1, .31f, .03f, 2.5f, 0),
                     new StudioLook.Light(1, 1, -.6f, 5, .14f, .38f, 1, 2, 0));
+            case 5 -> List.of(
+                    new StudioLook.Light(-3, 3, 1, 10, 1, .58f, .24f, 4, 48),
+                    new StudioLook.Light(3, 2, -2, 9, .2f, .55f, 1, 3, 42));
             case 4 -> List.<StudioLook.Light>of();
             default -> preset.lights();
         };
         for (var source : sources) {
             Vec3 offset = camera.worldDirection(source.x(), source.y(), source.z());
-            lamps.add(new Lamp(target.add(offset), source));
+            var lamp = new Lamp(target.add(offset), source);
+            if (rig == 5) {
+                lamp.shadows = true;
+                lamp.fog = .55f;
+                active = true;
+            }
+            lamps.add(lamp);
         }
         while (lamps.size() < LIMIT) {
             var white = new StudioLook.Light(0, 0, 0, 5, 1, 1, 1, 0, 0);
