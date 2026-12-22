@@ -16,6 +16,12 @@ public abstract class RendererMixin {
     @Shadow @Final private CrossFrameResourcePool resourcePool;
     @Unique private static final Identifier LUMINA_EFFECT = Identifier.fromNamespaceAndPath("lumina", "studio");
 
+    @Inject(method = "extract", at = @At("TAIL"))
+    private void lumina$stage(CallbackInfo info) {
+        var photo = PhotoMode.current();
+        if (photo != null) photo.stage(Minecraft.getInstance().gameRenderer.gameRenderState());
+    }
+
     @Inject(method = "renderLevel", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/GameRenderer;render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"))
     private void lumina$process(CallbackInfo info) {

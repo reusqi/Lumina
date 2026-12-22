@@ -11,12 +11,13 @@ import java.util.function.IntConsumer;
 final class PhotoPanel {
     private static final int GOLD = 0xfff2cc88, PAPER = 0xfffffaf0, MUTED = 0xffbec0c8;
     private static final int INK = 0xff151721, EDGE = 0xff575765;
-    private static final String[] TABS = {"Camera", "Lens", "Looks", "Lights"};
+    private static final String[] TABS = {"Cam", "Lens", "Look", "Light", "Scene"};
     private static final int[][] ICONS = {
             {0x038,0x044,0x1ff,0x111,0x129,0x129,0x111,0x1ff,0},
             {0x038,0x054,0x092,0x1f1,0x129,0x11f,0x092,0x054,0x038},
             {0x010,0x038,0x054,0x092,0x111,0x092,0x054,0x038,0x010},
-            {0x010,0x092,0x038,0x044,0x145,0x044,0x038,0x092,0x010}
+            {0x010,0x092,0x038,0x044,0x145,0x044,0x038,0x092,0x010},
+            {0x1ff,0x101,0x141,0x111,0x129,0x155,0x183,0x101,0x1ff}
     };
     private static final int[][] PALETTES = {
             {0xff92c5e6,0xfffff6d2,0xff478169,0xff194838},
@@ -77,7 +78,7 @@ final class PhotoPanel {
         String mode = "PHOTO";
         g.text(font, mode, left+width-font.width(mode), top+1, MUTED, false);
         for (int i = 0; i < TABS.length; i++) {
-            int index = i, w = width/4, x = left+i*w, y = top+14;
+            int index = i, w = width/TABS.length, x = left+i*w, y = top+14;
             boolean hover = hot(g, x, y, w, header-15, () -> change.accept(index));
             int color = tab == i ? GOLD : hover ? PAPER : MUTED;
             if (tab == i || hover) g.fill(x, y, x+w-1, top+header-3, tab == i ? 0x32f1c882 : 0x20ffffff);
@@ -129,6 +130,11 @@ final class PhotoPanel {
         arrows(g, y, decrease, increase);
     }
 
+    void readout(GuiGraphicsExtractor g, String text) {
+        int y = next();
+        center(g, text, left+width/2, y+(step-8)/2, MUTED);
+    }
+
     void swatch(GuiGraphicsExtractor g, int color) {
         int y = top+header+step/2-4;
         g.fill(left+39, y, left+48, y+8, color);
@@ -136,6 +142,11 @@ final class PhotoPanel {
 
     void slider(GuiGraphicsExtractor g, String label, float value, float min, float max, float increment,
                 Consumer<Float> set) {
+        slider(g, label, value, min, max, increment, set, String.format(Locale.ROOT, "%.2f", value));
+    }
+
+    void slider(GuiGraphicsExtractor g, String label, float value, float min, float max, float increment,
+                Consumer<Float> set, String number) {
         int y = next(), x = left+5, end = left+width-40;
         boolean fineNear = min > 0 && max/min > 100;
         boolean hover = hot(g, left, y, width-32, step, () -> drag = fraction -> {
@@ -144,7 +155,7 @@ final class PhotoPanel {
         });
         int base = y+(step-13)/2;
         if (hover) g.fill(left, y, left+width-32, y+step, 0x13ffffff);
-        String number = String.format(Locale.ROOT, "%.2f", value);
+
         g.text(font, label, x, base, hover ? GOLD : PAPER, false);
         g.text(font, number, end-font.width(number), base, GOLD, false);
         float t = Math.clamp((value-min)/(max-min), 0, 1);

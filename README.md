@@ -6,13 +6,13 @@ A client-side photo mode for Minecraft Java 26.4. Install Fabric Loader and Fabr
 
 Open a private single-player world and press **K**. Change the binding under Controls → Key Binds → Gameplay → Lumina Photo Mode. Mod Menu can also open Photo Mode from the world.
 
-The game pauses and starts with an Amber Coast portrait. Use Camera for field of view, roll, the grid and basic collision. Looks adjusts the grade and overall light intensity.
+The game pauses and starts with an Amber Coast portrait. Use Cam for field of view, roll, the grid and basic collision. Look adjusts the grade and overall light intensity.
 
 Drag a gold slider to change a value, or use the arrows for individual steps. Hold Left Shift while clicking a numeric arrow for finer adjustments. The readout in the upper left shows focal length, aperture and focus distance. Press J for shortcuts, H to hide all controls or Enter to save a clean photo.
 
 ## Lens
 
-Click a visible subject outside the Lights tab to lock its focus plane, or use C to continuously focus at the center. Use the focus arrows for manual distance. Peaking highlights sharp edges in green and stays out of saved photos.
+Click a visible subject in Cam, Lens or Look to lock its focus plane, or use C to continuously focus at the center. Use the focus arrows for manual distance. Peaking highlights sharp edges in green and stays out of saved photos.
 
 The lens uses a thin-lens approximation with one block per meter. Start at a 36 mm sensor width and 42 mm focal length. Compare f/1.4 and f/32 without moving the camera. A lower f-number softens out-of-focus areas. Zooming changes focal length. The maximum blur radius is 18 pixels.
 
@@ -22,9 +22,19 @@ Pick a rig with the arrows on the Rig row. Portrait, Neon and Firelight aim at t
 
 Use Beam to switch between a point light and a spotlight. Color and depth exposes RGB channels and camera-space depth. Lights stay fixed in the world when the camera moves. The controls and markers disappear during capture.
 
+## Scene Director
+
+Open **Scene** and use the arrows on the first row to switch pages. The controls affect the local photo preview and captures. They never send time, weather or entity commands to the world.
+
+- **Sky** lets you stage the Overworld sun, moon and sky lighting. Turn on Custom sky for a 17:45 sunset or move Time to choose another hour. Weather controls precipitation in supported biomes. Storm gives a darker sky and heavy precipitation without lightning. Reset sky restores the natural view.
+- **Subjects** lets you click a visible player or entity in the scene to hide it. Undo hide restores the last selection. You can also switch the player, mobs and particles on or off as groups. Show all clears these changes.
+- **Frame** offers a centered crop and thirds, golden-ratio and crosshair guides. The PNG dimensions appear under the resolution toggle. The full frame renders at twice the width and height if enabled, then Lumina crops it to the chosen ratio. No bars or guides appear in the file. The 2x option requires a full render of at most 12 megapixels and 8192 pixels per side.
+
+The B and X comparisons bypass the lens, grade and studio lights while retaining the staged scene. Return to Sky or Subjects to reset those independently. Leaving Photo Mode restores normal gameplay.
+
 ## Color grading
 
-Open **Looks** and hover over a landscape tile to preview that preset on the entire scene. Click to apply it, or move away to keep the previous settings. The six tiles represent Original, Amber Coast, Blue Hour, Evergreen, Soft Film and Silver Screen. Set its intensity and exposure, then open **Color and effects**. Use the arrows beside **Adjust** to switch pages.
+Open **Look** and hover over a landscape tile to preview that preset on the entire scene. Click to apply it, or move away to keep the previous settings. The six tiles represent Original, Amber Coast, Blue Hour, Evergreen, Soft Film and Silver Screen. Set its intensity and exposure, then open **Color and effects**. Use the arrows beside **Adjust** to switch pages.
 
 - **Color** adjusts temperature, tint, saturation and contrast.
 - **Tone** adjusts shadows, highlights, fade and split toning.
@@ -32,7 +42,7 @@ Open **Looks** and hover over a landscape tile to preview that preset on the ent
 
 Press **X** and drag the gold divider to compare the original on the left with your edit on the right. Capturing during split preview saves the full edit. Press **B** for a full original and capture that view to save an unprocessed comparison.
 
-Under **Looks → Save / load / reset**, choose one of four slots. Saving to an occupied slot asks for a second click. Saved grades include the color and effects settings, exposure and intensity. Loading leaves camera, focus and lights in place. Reset restores the grade from the last selected built-in preset. Files live in config/lumina/photo-grade-1.json through photo-grade-4.json.
+Under **Look → Save / load / reset**, choose one of four slots. Saving to an occupied slot asks for a second click. Saved grades include the color and effects settings, exposure and intensity. Loading leaves camera, focus and lights in place. Reset restores the grade from the last selected built-in preset. Files live in config/lumina/photo-grade-1.json through photo-grade-4.json.
 
 ## Shortcuts
 
@@ -49,7 +59,7 @@ Under **Looks → Save / load / reset**, choose one of four slots. Saving to an 
 | H | Hide or show controls and guides |
 | X | Drag the original and edit divider |
 | B | Compare with the unprocessed image |
-| Enter | Save the current view at window resolution to screenshots |
+| Enter | Save the current view as a PNG in screenshots |
 | Esc or K | Resume play |
 
 Unsaved photo settings reset on exit. Captures exclude the photo controls and grid. Lighting uses the visible scene depth and does not cast shadows. An open LAN world or multiplayer server cannot be paused with this tool.

@@ -71,12 +71,12 @@ final class LightStudio {
             default -> preset.lights();
         };
         for (var source : sources) {
-            Vec3 offset = camera.worldDirection(source.x(), source.y(), -source.z());
+            Vec3 offset = camera.worldDirection(source.x(), source.y(), source.z());
             lamps.add(new Lamp(target.add(offset), source));
         }
         while (lamps.size() < LIMIT) {
             var white = new StudioLook.Light(0, 0, 0, 5, 1, 1, 1, 0, 0);
-            lamps.add(new Lamp(target.add(camera.worldDirection(0, .4, -1)), white));
+            lamps.add(new Lamp(target.add(camera.worldDirection(0, .4, 1)), white));
         }
     }
 }

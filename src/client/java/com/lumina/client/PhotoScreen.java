@@ -1,7 +1,7 @@
 package com.lumina.client;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
+import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -32,11 +32,12 @@ public final class PhotoScreen extends Screen {
     private boolean confirmSave, split, draggingDivider;
     private String gradeName;
     private int page, slot = 1;
+    public final SceneDirector scene = new SceneDirector();
     private final PhotoLens lens = new PhotoLens();
     private final LightStudio studio = new LightStudio();
     private Vec3 focusPoint;
     private boolean autofocus;
-    private boolean original, hidden, grid, collision, showKeys;
+    private boolean original, hidden, collision, showKeys;
     private String status = "";
     private long expiry;
     private static final int GOLD = 0xffffd997, WHITE = 0xfff6f3eb;
@@ -167,14 +168,27 @@ public final class PhotoScreen extends Screen {
     }
 
     private Vec3 pick(double x, double y) {
+        return pick(x, y, false);
+    }
+
+    private Vec3 pick(double x, double y, boolean hide) {
         var end = atDepth(x, y, 96);
         var hit = minecraft.level.clip(new ClipContext(position, end, ClipContext.Block.OUTLINE,
                 ClipContext.Fluid.ANY, minecraft.player));
         var closest = hit.getLocation();
+        net.minecraft.world.entity.Entity selected = null;
         for (var entity : minecraft.level.entitiesForRendering()) {
-            if (entity.isInvisible() || entity.isSpectator()) continue;
+            if (scene.hidden(entity) || entity.isInvisible() || entity.isSpectator()) continue;
             var point = entity.getBoundingBox().clip(position, closest);
-            if (point.isPresent()) closest = point.get();
+            if (point.isPresent()) {
+                selected = entity;
+                closest = point.get();
+            }
+        }
+        if (hide) {
+            if (selected != null) scene.exclude(selected);
+            status = selected == null ? "Click a visible subject" : "Hidden " + selected.getName().getString();
+            expiry = System.nanoTime() + 2000000000L;
         }
         return closest;
     }
@@ -245,7 +259,7 @@ public final class PhotoScreen extends Screen {
         else if (key == KEY_H) hidden = !hidden;
         else if (key == KEY_X) compare();
         else if (key == KEY_B) original = !original;
-        else if (key == KEY_G) grid = !grid;
+        else if (key == KEY_G) scene.toggleGrid();
         else if (key == KEY_C) autofocus = !autofocus;
         else if (key == KEY_F) focusSubject();
         else if (key == KEY_RETURN) shoot();
@@ -283,6 +297,16 @@ public final class PhotoScreen extends Screen {
         return true;
     }
 
+    public void stage(GameRenderState state) {
+        if (!state.shouldRenderLevel) return;
+        scene.stage(state);
+        var window = state.windowRenderState;
+        if (capture > 0 && scene.scale(window.width, window.height) == 2) {
+            window.width *= 2;
+            window.height *= 2;
+        }
+    }
+
     private void shoot() {
         if (capture == 0) capture = 5;
     }
@@ -291,15 +315,15 @@ public final class PhotoScreen extends Screen {
 
     public void extractRenderState(GuiGraphicsExtractor g) {
         if (capture > 0) {
-            if (--capture == 1) Screenshot.grab(minecraft.gameDirectory, minecraft.gameRenderer.mainRenderTarget(),
-                    message -> minecraft.execute(() -> {
-                        status = message.getString();
-                        expiry = System.nanoTime() + 3500000000L;
-                    }));
+            if (--capture == 1) PhotoExport.save(minecraft, scene, message -> {
+                status = message;
+                expiry = System.nanoTime() + 3500000000L;
+            });
             return;
         }
         fly();
         if (autofocus) focusPoint = pick(width*.5, height*.5);
+        scene.draw(g, width, height, hidden);
         if (hidden) return;
         if (split && !original) {
             int x = Math.round(width * divider);
@@ -307,10 +331,6 @@ public final class PhotoScreen extends Screen {
             g.fill(x-4, height/2-9, x+5, height/2+9, GOLD);
             g.text(font, "Original", Math.max(3, x-53), 9, WHITE);
             g.text(font, "Edit", x+7, 9, GOLD);
-        }
-        if (grid) for (int i = 1; i <= 2; i++) {
-            g.fill(width*i/3, 0, width*i/3+1, height, 0x70ffffff);
-            g.fill(0, height*i/3, width, height*i/3+1, 0x70ffffff);
         }
         if (tab == 3 && !original) marker(g, 0, 0);
         panel.begin(g, font, width, height, tab, next -> {
@@ -323,7 +343,7 @@ public final class PhotoScreen extends Screen {
             slider(g, "Roll", -180, 180, roll, 5, v -> roll = Math.clamp(v, -180, 180));
             panel.action(g, "F   Aim at player", this::focusSubject);
             panel.action(g, "Reset portrait", this::portrait);
-            panel.action(g, "G   Grid   " + (grid ? "On" : "Off"), () -> grid = !grid);
+            panel.action(g, "G   Grid   " + (scene.grid() ? "On" : "Off"), () -> scene.toggleGrid());
             panel.action(g, "Collision   " + (collision ? "On" : "Off"), () -> collision = !collision);
         } else if (tab == 1) {
             panel.choice(g, "Aperture", "f/" + lens.aperture(), () -> lens.step(-1), () -> lens.step(1));
@@ -338,8 +358,10 @@ public final class PhotoScreen extends Screen {
             panel.action(g, "Depth of field   " + (lens.enabled ? "On" : "Off"), () -> lens.enabled = !lens.enabled);
         } else if (tab == 2) {
             lookControls(g);
-        } else {
+        } else if (tab == 3) {
             lighting(g);
+        } else {
+            scene.controls(g, panel, keys.contains(KEY_LSHIFT));
         }
         panel.footer(g, original, () -> original = !original, this::shoot);
         guides(g);
@@ -356,8 +378,12 @@ public final class PhotoScreen extends Screen {
             g.fill(x, x, x+2, x+17, GOLD);
             g.text(font, info, x+7, x+5, WHITE, false);
         }
+        if (tab == 4 && scene.selecting() && !showKeys) {
+            g.fill(x, height-x-35, x+144, height-x-17, 0xd410121d);
+            g.text(font, "Click a subject to hide", x+6, height-x-30, GOLD, false);
+        }
         String[] hints = {
-            tab == 3 ? "Drag   Move light" : "Click   Lock focus",
+            tab == 3 ? "Drag   Move light" : tab == 4 && scene.selecting() ? "Click   Hide subject" : "Click   Lock focus",
             tab == 3 ? "Wheel   Light depth" : "C   Autofocus",
             "WASD   Fly    Q/E   Height",
             "Right drag   Look around",
@@ -506,6 +532,8 @@ public final class PhotoScreen extends Screen {
                 int hit = marker(null, event.x(), event.y());
                 if (hit >= 0) studio.selected = hit;
                 else dragLamp(event.x(), event.y());
+            } else if (tab == 4 && scene.selecting()) {
+                pick(event.x(), event.y(), true);
             } else {
                 autofocus = false;
                 focusPoint = pick(event.x(), event.y());
