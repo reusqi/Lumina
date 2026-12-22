@@ -6,7 +6,9 @@ A client-side photo mode for Minecraft Java 26.4. Install Fabric Loader and Fabr
 
 Open a private single-player world and press **K**. Change the binding under Controls → Key Binds → Gameplay → Lumina Photo Mode. Mod Menu can also open Photo Mode from the world.
 
-The game pauses and starts with an Amber Coast portrait. Use Cam for field of view, roll, the grid and basic collision. Look adjusts the grade and overall light intensity.
+The game pauses and starts with an Amber Coast portrait. Use Camera for field of view, roll, the grid and basic collision. Looks adjusts the grade and overall light intensity.
+
+Drag a gold slider to change a value, or use the arrows for individual steps. Hold Left Shift while clicking a numeric arrow for finer adjustments. The readout in the upper left shows focal length, aperture and focus distance. Press J for shortcuts, H to hide all controls or Enter to save a clean photo.
 
 ## Lens
 
@@ -22,7 +24,7 @@ Use Beam to switch between a point light and a spotlight. Color and depth expose
 
 ## Color grading
 
-Open **Look** and choose a starting preset. Set its intensity and exposure, then open **Color and effects**. Use the arrows beside **Adjust** to switch pages.
+Open **Looks** and hover over a landscape tile to preview that preset on the entire scene. Click to apply it, or move away to keep the previous settings. The six tiles represent Original, Amber Coast, Blue Hour, Evergreen, Soft Film and Silver Screen. Set its intensity and exposure, then open **Color and effects**. Use the arrows beside **Adjust** to switch pages.
 
 - **Color** adjusts temperature, tint, saturation and contrast.
 - **Tone** adjusts shadows, highlights, fade and split toning.
@@ -30,7 +32,7 @@ Open **Look** and choose a starting preset. Set its intensity and exposure, then
 
 Press **X** and drag the gold divider to compare the original on the left with your edit on the right. Capturing during split preview saves the full edit. Press **B** for a full original and capture that view to save an unprocessed comparison.
 
-Under **Look → Save / load / reset**, choose one of four slots. Saving to an occupied slot asks for a second click. Saved grades include the color and effects settings, exposure and intensity. Loading leaves camera, focus and lights in place. Reset restores the grade from the last selected built-in preset. Files live in config/lumina/photo-grade-1.json through photo-grade-4.json.
+Under **Looks → Save / load / reset**, choose one of four slots. Saving to an occupied slot asks for a second click. Saved grades include the color and effects settings, exposure and intensity. Loading leaves camera, focus and lights in place. Reset restores the grade from the last selected built-in preset. Files live in config/lumina/photo-grade-1.json through photo-grade-4.json.
 
 ## Shortcuts
 
@@ -43,6 +45,7 @@ Under **Look → Save / load / reset**, choose one of four slots. Saving to an o
 | F | Aim and focus on the player |
 | C | Toggle center autofocus |
 | G | Toggle thirds grid |
+| J | Expand or collapse the shortcut list |
 | H | Hide or show controls and guides |
 | X | Drag the original and edit divider |
 | B | Compare with the unprocessed image |

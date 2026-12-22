@@ -10,7 +10,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -37,13 +36,13 @@ public final class PhotoScreen extends Screen {
     private final LightStudio studio = new LightStudio();
     private Vec3 focusPoint;
     private boolean autofocus;
-    private boolean original, hidden, grid, collision;
+    private boolean original, hidden, grid, collision, showKeys;
     private String status = "";
     private long expiry;
     private static final int GOLD = 0xffffd997, WHITE = 0xfff6f3eb;
-    private static final String[] TABS = {"Cam", "Lens", "Look", "Lights"};
-    private final ArrayList<Runnable> actions = new ArrayList<>();
-    private int left, top, step;
+    private final PhotoPanel panel = new PhotoPanel();
+    private final PhotoGrade hoverGrade = new PhotoGrade();
+    private final LightStudio hoverLights = new LightStudio();
 
     PhotoScreen(Minecraft client) {
         super(Component.literal("Lumina Photo Mode"));
@@ -57,6 +56,8 @@ public final class PhotoScreen extends Screen {
 
     protected void init() {
         if (!minecraft.gui.hud.isHidden()) minecraft.gui.hud.toggle();
+        panel.release();
+        panel.preview = -1;
         keys.clear();
     }
 
@@ -87,11 +88,28 @@ public final class PhotoScreen extends Screen {
 
     StudioLook.Frame frame() {
         if (original) return null;
-        var lamps = studio.lamps.stream().map(l -> l.relative(studio.target, light)).toList();
-        var edit = grade.style(gradeName, lamps);
+        var colors = grade;
+        var rig = studio;
+        String name = gradeName;
+        float gain = light;
+        if (panel.preview >= 0 && tab == 2 && page == 0 && !hidden && capture == 0) {
+            var candidate = StudioLook.PRESETS.get(panel.preview);
+            hoverGrade.reset(candidate);
+            colors = hoverGrade;
+            name = candidate.name();
+            gain = 1;
+            if (studio.rig == 0 && !studio.custom) {
+                hoverLights.reset(0, this, focusPoint == null ? atDepth(width*.5, height*.5, focus) : focusPoint, candidate);
+                rig = hoverLights;
+            }
+        }
+        Vec3 target = rig.target;
+        float power = gain;
+        var lamps = rig.lamps.stream().map(l -> l.relative(target, power)).toList();
+        var edit = colors.style(name, lamps);
         float d = distance();
-        return new StudioLook.Frame(studio.target, d, edit, lens.radius(fov, aspect(), d),
-                lens.peaking && !hidden && capture == 0, grade.effects(split && !hidden && capture == 0 ? divider : 0));
+        return new StudioLook.Frame(target, d, edit, lens.radius(fov, aspect(), d),
+                lens.peaking && !hidden && capture == 0, colors.effects(split && !hidden && capture == 0 ? divider : 0));
     }
 
     private int axis(int positive, int negative) {
@@ -207,6 +225,7 @@ public final class PhotoScreen extends Screen {
     }
 
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (event.isLeftMouse() && panel.release()) return true;
         if (event.isLeftMouse() && draggingDivider) {
             draggingDivider = false;
             return true;
@@ -222,6 +241,7 @@ public final class PhotoScreen extends Screen {
         int key = event.key();
         if (!keys.add(key)) return true;
         if (key == KEY_ESCAPE || PhotoMode.OPEN.matches(event)) onClose();
+        else if (key == KEY_J) showKeys = !showKeys;
         else if (key == KEY_H) hidden = !hidden;
         else if (key == KEY_X) compare();
         else if (key == KEY_B) original = !original;
@@ -238,6 +258,7 @@ public final class PhotoScreen extends Screen {
     }
 
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (event.isLeftMouse() && panel.drag(event.x())) return true;
         if (draggingDivider && event.isLeftMouse()) {
             divider = (float) Math.clamp(event.x()/width, .05, .95);
             return true;
@@ -292,59 +313,73 @@ public final class PhotoScreen extends Screen {
             g.fill(0, height*i/3, width, height*i/3+1, 0x70ffffff);
         }
         if (tab == 3 && !original) marker(g, 0, 0);
-        left = width - 158;
-        step = Math.clamp((height - 44) / 9, 13, 19);
-        top = Math.max(2, (height - step * 9 - 21) / 2);
-        int bottom = top + step * 9 + 18;
-        g.fill(left-5, top-3, width-6, bottom, 0xdd10121a);
-        g.fill(left-5, top-3, width-6, top-2, GOLD);
-        g.text(font, "L U M I N A", left, top+2, GOLD);
-        g.text(font, original ? "ORIGINAL" : "PHOTO", left+92, top+2, WHITE);
-        for (int i = 0; i < 4; i++) {
-            int x = left + i * 36;
-            g.text(font, TABS[i], x+1, top+17, i == tab ? GOLD : WHITE);
-            if (i == tab) g.fill(x, top+27, x+34, top+28, GOLD);
-        }
-        actions.clear();
+        panel.begin(g, font, width, height, tab, next -> {
+            confirmSave = false;
+            page = 0;
+            tab = next;
+        });
         if (tab == 0) {
-            row(g, "Field of view", fov, 2, v -> fov = Math.clamp(v, 10, 110));
-            row(g, "Roll", roll, 5, v -> roll = Math.clamp(v, -180, 180));
-            button(g, "F   Aim at player", this::focusSubject);
-            button(g, "Reset portrait", this::portrait);
-            button(g, "G   Grid   " + (grid ? "On" : "Off"), () -> grid = !grid);
-            button(g, "Collision   " + (collision ? "On" : "Off"), () -> collision = !collision);
+            slider(g, "Field of view", 10, 110, fov, 2, v -> fov = Math.clamp(v, 10, 110));
+            slider(g, "Roll", -180, 180, roll, 5, v -> roll = Math.clamp(v, -180, 180));
+            panel.action(g, "F   Aim at player", this::focusSubject);
+            panel.action(g, "Reset portrait", this::portrait);
+            panel.action(g, "G   Grid   " + (grid ? "On" : "Off"), () -> grid = !grid);
+            panel.action(g, "Collision   " + (collision ? "On" : "Off"), () -> collision = !collision);
         } else if (tab == 1) {
-            row(g, "Aperture", "f/" + lens.aperture(), () -> lens.step(-1), () -> lens.step(1));
-            row(g, "Lens mm", lens.focalLength(fov, aspect()), 5, v -> fov = lens.fieldOfView(v, aspect()));
-            row(g, "Sensor mm", lens.sensor, 4, v -> {
+            panel.choice(g, "Aperture", "f/" + lens.aperture(), () -> lens.step(-1), () -> lens.step(1));
+            slider(g, "Lens mm", lens.focalLength(110, aspect()), lens.focalLength(10, aspect()), lens.focalLength(fov, aspect()), 5, v -> fov = lens.fieldOfView(v, aspect()));
+            slider(g, "Sensor mm", 12, 70, lens.sensor, 4, v -> {
                 float focal = lens.focalLength(fov, aspect());
                 lens.sensor = Math.clamp(v, 12, 70);
                 fov = lens.fieldOfView(focal, aspect());
             });
-            row(g, autofocus ? "Auto" : focusPoint == null ? "Manual" : "Locked", distance(), .25f, this::manual);
-            button(g, "Peaking   " + (lens.peaking ? "On" : "Off"), () -> lens.peaking = !lens.peaking);
-            button(g, "Depth of field   " + (lens.enabled ? "On" : "Off"), () -> lens.enabled = !lens.enabled);
+            slider(g, autofocus ? "Auto" : focusPoint == null ? "Manual" : "Locked", .25f, 96, distance(), .25f, this::manual);
+            panel.action(g, "Peaking   " + (lens.peaking ? "On" : "Off"), () -> lens.peaking = !lens.peaking);
+            panel.action(g, "Depth of field   " + (lens.enabled ? "On" : "Off"), () -> lens.enabled = !lens.enabled);
         } else if (tab == 2) {
             lookControls(g);
         } else {
             lighting(g);
         }
-        button(g, original ? "B   Show edit" : "B   Show original", () -> original = !original);
-        button(g, "Enter   Take photo", this::shoot);
-        if (left > 145) {
-            g.text(font, "X   Split preview", 7, height-76, GOLD);
-            g.text(font, tab == 3 ? "Drag   Place light" : "Click   Lock focus", 7, height-65, GOLD);
-            g.text(font, tab == 3 ? "Drag + wheel   Depth" : "C   Center autofocus", 7, height-54, WHITE);
-            g.text(font, "WASD   Fly    Q/E   Height", 7, height-43, WHITE);
-            g.text(font, "Right drag   Look around", 7, height-32, WHITE);
-            g.text(font, "Shift   Precision", 7, height-21, WHITE);
-            g.text(font, "H   Hide    Esc   Exit", 7, height-10, GOLD);
+        panel.footer(g, original, () -> original = !original, this::shoot);
+        guides(g);
+        if (System.nanoTime() < expiry) g.text(font, font.plainSubstrByWidth(status, width-180), 7, 7, GOLD);
+    }
+
+    private void guides(GuiGraphicsExtractor g) {
+        int line = height < 225 ? 12 : 15;
+        String info = String.format(Locale.ROOT, "%.0f mm   f/%.1f   %.1f m",
+                lens.focalLength(fov, aspect()), lens.aperture(), distance());
+        int x = width < 440 ? 6 : 14;
+        if (System.nanoTime() >= expiry) {
+            g.fill(x, x, x+font.width(info)+13, x+17, 0xb6121420);
+            g.fill(x, x, x+2, x+17, GOLD);
+            g.text(font, info, x+7, x+5, WHITE, false);
         }
-        if (System.nanoTime() < expiry) g.text(font, status, 7, 7, GOLD);
+        String[] hints = {
+            tab == 3 ? "Drag   Move light" : "Click   Lock focus",
+            tab == 3 ? "Wheel   Light depth" : "C   Autofocus",
+            "WASD   Fly    Q/E   Height",
+            "Right drag   Look around",
+            "Shift   Fine adjustments",
+            "X   Split     Enter   Photo"
+        };
+        int y = height-x-17;
+        int size = 144;
+        if (showKeys) {
+            g.fill(x, y-line*hints.length-6, x+size, y, 0xd410121d);
+            for (int i=0; i<hints.length; i++) {
+                int baseline = y-(hints.length-i)*line;
+                g.text(font, hints[i], x+6, baseline, i == 0 ? GOLD : WHITE, false);
+            }
+        }
+        g.fill(x, y, x+size, y+17, 0xdf10121d);
+        g.text(font, showKeys ? "J   Close" : "J   Keys", x+6, y+5, GOLD, false);
+        g.text(font, "H Hide   Esc Exit", x+55, y+5, WHITE, false);
     }
 
     private void control(GuiGraphicsExtractor g, PhotoGrade.Control control) {
-        row(g, control.label, grade.get(control), control.step, value -> {
+        slider(g, control.label, control.min, control.max, grade.get(control), control.step, value -> {
             grade.set(control, value);
             gradeName = "Custom";
             original = false;
@@ -359,30 +394,33 @@ public final class PhotoScreen extends Screen {
 
     private void lookControls(GuiGraphicsExtractor g) {
         if (page == 0) {
-            row(g, gradeName, "", () -> cycle(-1), () -> cycle(1));
+            panel.presets(g, preset, gradeName, index -> {
+                preset = index;
+                applyPreset();
+            });
             control(g, PhotoGrade.Control.STRENGTH);
             control(g, PhotoGrade.Control.EXPOSURE);
-            row(g, "All lights", light, .25f, v -> light = Math.clamp(v, 0, 3));
-            button(g, "Color and effects   >", () -> page = 1);
-            button(g, "Save / load / reset   >", () -> page = 4);
+            slider(g, "All lights", 0, 3, light, .25f, v -> light = Math.clamp(v, 0, 3));
+            panel.action(g, "Color and effects   >", () -> page = 1);
+            panel.action(g, "Save / load / reset   >", () -> page = 4);
         } else if (page == 4) {
-            row(g, "Grade", "Slot " + slot, () -> changeSlot(-1), () -> changeSlot(1));
-            button(g, confirmSave ? "Confirm overwrite" : "Save grade", this::saveGrade);
-            button(g, "Load grade", this::loadGrade);
-            button(g, "Reset grade", () -> {
+            panel.choice(g, "Grade", "Slot " + slot, () -> changeSlot(-1), () -> changeSlot(1));
+            panel.action(g, confirmSave ? "Confirm overwrite" : "Save grade", this::saveGrade);
+            panel.action(g, "Load grade", this::loadGrade);
+            panel.action(g, "Reset grade", () -> {
                 grade.reset(StudioLook.PRESETS.get(preset));
                 gradeName = StudioLook.PRESETS.get(preset).name();
                 confirmSave = original = false;
             });
-            button(g, "X   Split preview", this::compare);
-            button(g, "<   Back to looks", () -> {
+            panel.action(g, "X   Split preview", this::compare);
+            panel.action(g, "<   Back to looks", () -> {
                 confirmSave = false;
                 page = 0;
             });
         } else {
-            row(g, "Adjust", GROUPS[page-1], () -> page = page == 1 ? 3 : page-1, () -> page = page == 3 ? 1 : page+1);
+            panel.choice(g, "Adjust", GROUPS[page-1], () -> page = page == 1 ? 3 : page-1, () -> page = page == 3 ? 1 : page+1);
             for (int i = 0; i < 4; i++) control(g, CONTROLS[(page-1)*4+i]);
-            button(g, "<   Back to looks", () -> page = 0);
+            panel.action(g, "<   Back to looks", () -> page = 0);
         }
     }
 
@@ -414,64 +452,51 @@ public final class PhotoScreen extends Screen {
     private void lighting(GuiGraphicsExtractor g) {
         var lamp = studio.current();
         int count = studio.lamps.size();
-        row(g, "Light", (studio.selected + 1) + " / " + count,
+        panel.choice(g, "Light", (studio.selected + 1) + " / " + count,
                 () -> studio.selected = Math.floorMod(studio.selected-1, count),
                 () -> studio.selected = (studio.selected+1) % count);
-        g.fill(left+38, top+34, left+48, top+step+26, lamp.swatch());
+        panel.swatch(g, lamp.swatch());
         if (studio.colorPage) {
-            row(g, "Red", lamp.red, .1f, v -> lamp.red = Math.clamp(v, 0, 1));
-            row(g, "Green", lamp.green, .1f, v -> lamp.green = Math.clamp(v, 0, 1));
-            row(g, "Blue", lamp.blue, .1f, v -> lamp.blue = Math.clamp(v, 0, 1));
-            row(g, "Depth", depth(lamp.position), .25f, v -> {
+            slider(g, "Red", 0, 1, lamp.red, .1f, v -> lamp.red = Math.clamp(v, 0, 1));
+            slider(g, "Green", 0, 1, lamp.green, .1f, v -> lamp.green = Math.clamp(v, 0, 1));
+            slider(g, "Blue", 0, 1, lamp.blue, .1f, v -> lamp.blue = Math.clamp(v, 0, 1));
+            slider(g, "Depth", .15f, 96, depth(lamp.position), .25f, v -> {
                 float z = depth(lamp.position);
                 lamp.position = lamp.position.add(worldDirection(0, 0, z-Math.clamp(v, .15f, 96)));
             });
-            button(g, "<   Light settings", () -> studio.colorPage = false);
+            panel.action(g, "<   Light settings", () -> studio.colorPage = false);
         } else {
-            row(g, "Rig", studio.custom ? "Custom" : LightStudio.NAMES[studio.rig], () -> aimRig(studio.rig-1), () -> aimRig(studio.rig+1));
-            row(g, "Power", lamp.power, .25f, v -> lamp.power = Math.clamp(v, 0, 6));
-            row(g, "Reach", lamp.reach, .5f, v -> lamp.reach = Math.clamp(v, 1, 24));
-            row(g, "Beam", lamp.beam == 0 ? "Point" : (int)lamp.beam + " deg",
-                    () -> lamp.beam = lamp.beam <= 15 ? 0 : lamp.beam-5,
-                    () -> lamp.beam = lamp.beam == 0 ? 15 : Math.min(150, lamp.beam+5));
-            button(g, "Color and depth   >", () -> studio.colorPage = true);
+            panel.choice(g, "Rig", studio.custom ? "Custom" : LightStudio.NAMES[studio.rig], () -> aimRig(studio.rig-1), () -> aimRig(studio.rig+1));
+            slider(g, "Power", 0, 6, lamp.power, .25f, v -> lamp.power = Math.clamp(v, 0, 6));
+            slider(g, "Reach", 1, 24, lamp.reach, .5f, v -> lamp.reach = Math.clamp(v, 1, 24));
+            panel.choice(g, "Beam", lamp.beam == 0 ? "Point" : (int)lamp.beam + " deg",
+                    () -> { studio.custom = true; lamp.beam = lamp.beam <= 15 ? 0 : lamp.beam-5; },
+                    () -> { studio.custom = true; lamp.beam = lamp.beam == 0 ? 15 : Math.min(150, lamp.beam+5); });
+            panel.action(g, "Color and depth   >", () -> studio.colorPage = true);
         }
     }
 
-    private void cycle(int direction) {
-        preset = Math.floorMod(preset + direction, StudioLook.PRESETS.size());
-        applyPreset();
-    }
-
-    private void button(GuiGraphicsExtractor g, String label, Runnable action) {
-        row(g, label, null, action, action);
-    }
-
-    private void row(GuiGraphicsExtractor g, String label, float value, float increment, java.util.function.Consumer<Float> set) {
+    private void slider(GuiGraphicsExtractor g, String label, float min, float max, float value,
+                        float increment, java.util.function.Consumer<Float> set) {
         float amount = keys.contains(KEY_LSHIFT) ? increment / 5 : increment;
-        row(g, label, String.format(Locale.ROOT, "%.2f", value), () -> set.accept(value-amount), () -> set.accept(value+amount));
-    }
-
-    private void row(GuiGraphicsExtractor g, String label, String value, Runnable decrease, Runnable increase) {
-        int y = top + 30 + step * (actions.size()/2);
-        boolean hot = g.mouseX() >= left && g.mouseX() < left+144 && g.mouseY() >= y && g.mouseY() < y+step;
-        boolean camera = actions.size() == 14;
-        g.fill(left, y, left+144, y+step-1, hot ? 0xff624f37 : camera ? 0xff483b2a : 0xaa242630);
-        y += (step-9)/2;
-        g.text(font, label, left+4, y, camera ? GOLD : WHITE);
-        if (value != null) {
-            g.text(font, value, left+107-font.width(value), y, WHITE);
-            g.text(font, "<", left+114, y, GOLD);
-            g.text(font, ">", left+133, y, GOLD);
-        }
-        actions.add(decrease);
-        actions.add(increase);
+        panel.slider(g, label, value, min, max, amount, v -> {
+            if (tab == 3) studio.custom = true;
+            original = false;
+            set.accept(v);
+        });
     }
 
     public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
         if (hidden || capture > 0 || !event.isLeftMouse()) return false;
-        double x = event.x()-left, y = event.y()-top;
-        if (x < 0 || x >= 144 || y < 0 || y >= 30 + 8 * step) {
+        int margin = width < 440 ? 6 : 14;
+        if (event.y() >= height-margin-17 && event.y() < height-margin
+                && event.x() >= margin && event.x() < margin+144) {
+            if (event.x() < margin+52) showKeys = !showKeys;
+            else if (event.x() < margin+96) hidden = true;
+            else onClose();
+            return true;
+        }
+        if (!panel.click(event.x(), event.y())) {
             if (split && !original && Math.abs(event.x()-width*divider) <= 7) {
                 draggingDivider = true;
                 return true;
@@ -486,20 +511,6 @@ public final class PhotoScreen extends Screen {
                 focusPoint = pick(event.x(), event.y());
             }
             return true;
-        }
-        if (y < 14) return false;
-        if (y < 30) {
-            confirmSave = false;
-            page = 0;
-            tab = (int) x/36;
-            actions.clear();
-        }
-        else {
-            int index = 2 * ((int)(y-30)/step) + (x >= 126 ? 1 : 0);
-            if (index < actions.size()) {
-                if (tab == 3 && index < 10 && index >= (studio.colorPage ? 2 : 4)) studio.custom = true;
-                actions.get(index).run();
-            }
         }
         return true;
     }
