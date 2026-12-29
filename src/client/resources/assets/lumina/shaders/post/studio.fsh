@@ -25,6 +25,7 @@ layout(std140) uniform LuminaStudio {
     vec4 medium;
     vec4 bounds[32];
     uvec4 voxels[864];
+    uvec4 detail[63];
 };
 
 vec3 positionAt(vec2 uv) {
@@ -48,6 +49,21 @@ vec2 interval(vec3 origin, vec3 inv, vec3 halfSize) {
     return vec2(max(max(lo.x,lo.y),lo.z),min(min(hi.x,hi.y),hi.z));
 }
 
+bool blocked(ivec3 cell, vec3 start, vec3 inv, float limit) {
+    ivec3 local = cell - ivec3(19);
+    if (any(lessThan(local,ivec3(0))) || any(greaterThanEqual(local,ivec3(10)))) return true;
+    int index = local.x+10*(local.y+10*local.z);
+    uint mask = (detail[index>>4][(index>>2)&3] >> uint((index&3)*8)) & 255u;
+    if (mask == 0u) return true;
+    for (int i=0; i<8; i++) {
+        if ((mask & (1u<<uint(i))) == 0u) continue;
+        vec3 center = vec3(cell)+vec3(0.25)+0.5*vec3(i&1,(i>>1)&1,i>>2);
+        vec2 hit = interval(start-center,inv,vec3(0.25));
+        if (max(0.0,hit.x) < min(limit,hit.y)) return true;
+    }
+    return false;
+}
+
 float visibility(vec3 start, vec3 direction, float limit) {
     vec3 inv = safeInverse(direction);
     for (int k=0; k<int(medium.x); ++k) {
@@ -65,7 +81,7 @@ float visibility(vec3 start, vec3 direction, float limit) {
         if (any(lessThan(cell,ivec3(0))) || any(greaterThanEqual(cell,ivec3(48)))) break;
         int index = cell.x+48*(cell.y+48*cell.z);
         uint word = voxels[index>>7][(index>>5)&3];
-        if ((word & (1u << uint(index&31))) != 0u) return 0.0;
+        if ((word & (1u << uint(index&31))) != 0u && blocked(cell,start,inv,limit)) return 0.0;
         t = min(min(crossing.x,crossing.y),crossing.z);
         if (t >= limit) break;
         vec3 axis = step(crossing,vec3(t));

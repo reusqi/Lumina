@@ -6,7 +6,7 @@ import java.util.List;
 
 final class LightStudio {
     static final int LIMIT = 10;
-    static final String[] NAMES = {"Preset", "Portrait", "Neon", "Firelight", "Off", "Stage"};
+    static final String[] NAMES = {"Preset", "Portrait", "Neon", "Firelight", "Off", "Stage", "Duet"};
     final List<Lamp> lamps = new ArrayList<>();
     int selected, rig;
     Vec3 target;
@@ -72,6 +72,10 @@ final class LightStudio {
             case 3 -> List.of(
                     new StudioLook.Light(-.8f, -.6f, 1.2f, 5, 1, .31f, .03f, 2.5f, 0),
                     new StudioLook.Light(1, 1, -.6f, 5, .14f, .38f, 1, 2, 0));
+            case 6 -> List.of(
+                    new StudioLook.Light(-3, 2.7f, -2.2f, 10, 1, .58f, .24f, 4, 38),
+                    new StudioLook.Light(3, 2, -1.6f, 10, .2f, .55f, 1, 5, 37),
+                    new StudioLook.Light(-1, 1.3f, 1.8f, 5, 1, .8f, .58f, 1.35f, 0));
             case 5 -> List.of(
                     new StudioLook.Light(-3, 3, 1, 10, 1, .58f, .24f, 4, 48),
                     new StudioLook.Light(3, 2, -2, 9, .2f, .55f, 1, 3, 42));
@@ -81,9 +85,9 @@ final class LightStudio {
         for (var source : sources) {
             Vec3 offset = camera.worldDirection(source.x(), source.y(), source.z());
             var lamp = new Lamp(target.add(offset), source);
-            if (rig == 5) {
+            if (rig == 5 || (rig == 6 && lamps.size() < 2)) {
                 lamp.shadows = true;
-                lamp.fog = .55f;
+                lamp.fog = rig == 5 ? .55f : .8f;
                 active = true;
             }
             lamps.add(lamp);

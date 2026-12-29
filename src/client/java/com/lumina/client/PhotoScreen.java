@@ -45,6 +45,9 @@ public final class PhotoScreen extends Screen {
     private Vec3 focusPoint;
     private boolean autofocus;
     private boolean original, hidden, collision, showKeys;
+    private boolean library;
+    private int rigSlot = 1;
+    private long overwriteUntil;
     private String status = "";
     private long expiry;
     private static final int GOLD = 0xffffd997, WHITE = 0xfff6f3eb;
@@ -263,7 +266,9 @@ public final class PhotoScreen extends Screen {
         if (!keys.add(key)) return true;
         if (key == KEY_ESCAPE || PhotoMode.OPEN.matches(event)) onClose();
         else if (key == KEY_V) toggleCinema();
+        else if (key == KEY_L) openLibrary();
         else if (key == KEY_M) {
+            library = false;
             tab = 3;
             studio.atmosphere = true;
             original = false;
@@ -355,6 +360,7 @@ public final class PhotoScreen extends Screen {
         panel.begin(g, font, width, height, tab, next -> {
             confirmSave = false;
             page = 0;
+            library = studio.colorPage = studio.atmosphere = false;
             tab = next;
         });
         if (tab == 0) {
@@ -408,7 +414,8 @@ public final class PhotoScreen extends Screen {
             "Right drag   Look around",
             "Shift   Fine adjustments",
             "X   Split     Enter   Photo",
-            "R   Cinema    V   Bypass"
+            "R   Cinema    V   Bypass",
+            "L   Saved lights"
         };
         int y = height-x-17;
         int size = 144;
@@ -533,7 +540,54 @@ public final class PhotoScreen extends Screen {
         lamp.shadows = !lamp.shadows;
     }
 
+    private void openLibrary() {
+        tab = 3;
+        library = true;
+        overwriteUntil = 0;
+        studio.atmosphere = studio.colorPage = false;
+    }
+
+    private void rigMessage(String message) {
+        status = message;
+        expiry = System.nanoTime() + 3000000000L;
+        overwriteUntil = 0;
+    }
+
+    private void saveRig() {
+        if (RigLibrary.exists(rigSlot) && System.nanoTime() >= overwriteUntil) {
+            overwriteUntil = System.nanoTime() + 3000000000L;
+            return;
+        }
+        rigMessage(RigLibrary.save(rigSlot, studio, light) ? "Saved rig " + rigSlot : "Could not save rig");
+    }
+
+    private void loadRig() {
+        Vec3 target = focusPoint == null ? atDepth(width*.5, height*.5, focus) : focusPoint;
+        float gain = RigLibrary.load(rigSlot, studio, target);
+        if (gain < 0) {
+            rigMessage("No valid rig in slot " + rigSlot);
+            return;
+        }
+        light = gain;
+        original = false;
+        rigMessage("Loaded rig " + rigSlot + " at focus");
+    }
+
+    private void changeRigSlot(int delta) {
+        rigSlot = 1 + Math.floorMod(rigSlot-1+delta, 4);
+        overwriteUntil = 0;
+    }
+
     private void lighting(GuiGraphicsExtractor g) {
+        if (library) {
+            panel.choice(g, "Rig slot", Integer.toString(rigSlot), () -> changeRigSlot(-1), () -> changeRigSlot(1));
+            panel.action(g, System.nanoTime() < overwriteUntil ? "Confirm overwrite" : "Save lights", this::saveRig);
+            panel.action(g, "Load at focus", this::loadRig);
+            panel.action(g, "Duet preset", () -> aimRig(6));
+            panel.action(g, "N   Volume   " + (studio.active ? "On" : "Off"), this::toggleVolume);
+            panel.action(g, "<   Light settings", () -> library = false);
+            return;
+        }
         var lamp = studio.current();
         int count = studio.lamps.size();
         panel.choice(g, "Light", (studio.selected + 1) + " / " + count,
@@ -554,10 +608,7 @@ public final class PhotoScreen extends Screen {
             panel.choice(g, "Samples", Integer.toString(studio.samples),
                     () -> studio.samples = Math.max(8, studio.samples/2),
                     () -> studio.samples = Math.min(64, studio.samples*2));
-            panel.action(g, "<   Light settings", () -> {
-                studio.atmosphere = false;
-                studio.colorPage = false;
-            });
+            panel.action(g, "L   Saved lights  >", this::openLibrary);
         } else if (studio.colorPage) {
             slider(g, "Red", 0, 1, lamp.red, .1f, v -> lamp.red = Math.clamp(v, 0, 1));
             slider(g, "Green", 0, 1, lamp.green, .1f, v -> lamp.green = Math.clamp(v, 0, 1));

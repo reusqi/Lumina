@@ -13,18 +13,35 @@ final class ShadowVolume {
     private static final int EDGE = 48;
     private static final int BOX_LIMIT = 16;
     private final int[] blocks = new int[EDGE * EDGE * EDGE / Integer.SIZE];
+    private final byte[] detail = new byte[1000];
     private BlockPos origin;
+
+    private byte occupancy(net.minecraft.world.phys.shapes.VoxelShape shape) {
+        int mask = 0;
+        for (var box : shape.toAabbs()) {
+            for (int i = 0; i < 8; i++) {
+                if (box.contains(.25 + .5*(i&1), .25 + .5*((i>>1)&1), .25 + .5*(i>>2))) mask |= 1 << i;
+            }
+        }
+        return (byte) mask;
+    }
 
     private void rebuild(BlockPos corner) {
         var level = Minecraft.getInstance().level;
         var pos = new BlockPos.MutableBlockPos();
         java.util.Arrays.fill(blocks, 0);
+        java.util.Arrays.fill(detail, (byte)0);
         for (int z = 0; z < EDGE; z++) {
             for (int y = 0; y < EDGE; y++) {
                 for (int x = 0; x < EDGE; x++) {
                     pos.set(corner.getX()+x, corner.getY()+y, corner.getZ()+z);
                     var state = level.getBlockState(pos);
-                    if (!state.isSolidRender()) continue;
+                    if (!state.isSolidRender()) {
+                        if (x < 19 || x >= 29 || y < 19 || y >= 29 || z < 19 || z >= 29 || !state.canOcclude()) continue;
+                        byte mask = occupancy(state.getOcclusionShape());
+                        if (mask == 0) continue;
+                        detail[x-19 + 10*(y-19 + 10*(z-19))] = mask;
+                    }
                     int index = x + EDGE * (y + EDGE * z);
                     blocks[index >>> 5] |= 1 << (index & 31);
                 }
@@ -77,6 +94,8 @@ final class ShadowVolume {
         data.putFloat(count).putFloat(studio.samples).putFloat(studio.sun).putFloat(1);
         data.position(1232);
         data.asIntBuffer().put(blocks);
+        data.position(15056);
+        data.put(detail);
     }
 
     private static void box(ByteBuffer data, Vec3 p, double x, double y, double z) {

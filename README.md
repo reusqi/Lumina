@@ -14,7 +14,7 @@ Drag a gold slider to change a value, or use the arrows for individual steps. Ho
 
 Click a visible subject in Cam, Lens or Look to lock its focus plane, or use C to continuously focus at the center. Use the focus arrows for manual distance. Peaking highlights sharp edges in green and stays out of saved photos.
 
-The lens uses a thin-lens approximation with one block per meter. Start at a 36 mm sensor width and 42 mm focal length. Compare f/1.4 and f/32 without moving the camera. A lower f-number softens out-of-focus areas. Zooming changes focal length. The maximum blur radius is 18 pixels.
+The lens uses a thin-lens approximation with one block per meter. Start at a 36 mm sensor width and 42 mm focal length. Compare f/1.4 and f/32 without moving the camera. A lower f-number softens out-of-focus areas. Zooming changes focal length. The blur radius is capped at 18 pixels with Cinema bypassed and up to 28 pixels with bokeh.
 
 ## Lights
 
@@ -22,11 +22,13 @@ Pick a rig with the arrows on the Rig row. Portrait, Neon and Firelight aim at t
 
 Use Beam to switch between a point light and a spotlight. Color and depth exposes RGB channels and camera-space depth. Lights stay fixed in the world when the camera moves. The controls and markers disappear during capture.
 
+Press **L** for Saved lights. Try **Duet preset** for warm and cool beams with a soft front light. Save lights stores all ten lights, their world offsets, master intensity, shadow settings, volume state and sample count. Click twice within three seconds to replace an occupied slot. To reuse the setup on another subject, lock focus and choose Load at focus. The four slots live in config/lumina/rig-1.json through rig-4.json.
+
 ## Volume and shadows
 
 Choose **Stage** in Light for two spotlights aimed at the focus point. Press **M** or open Light → Color and depth → Volume and shadows. Select a light and toggle Shadows to let opaque blocks and nearby living subjects block its light. Raise Fog light to scatter light along the beam. Sun mist adds daylight scattering across the local scene. Adjust Samples from 8 to 64 for a faster preview or smoother still. Press **N** to compare against the same lights with volume and shadows bypassed.
 
-The renderer traces direct light through a 48 × 48 × 48 block region around the rig target. Keep the subject, lamps and blockers inside it. Opaque full blocks cast hard shadows even outside the view. Living subjects use simplified boxes, with up to 16 boxes shared between them. Thin and transparent geometry can leak light. Shadowing affects Lumina lights and atmospheric scattering. Existing Minecraft lighting is preserved. The separate Cinema sun rays effect is screen-space. Turn it down when testing Sun mist alone.
+The renderer traces direct light through a 48 × 48 × 48 block region around the rig target. Keep the subject, lamps and blockers inside it. Opaque full blocks cast hard shadows even outside the view. Living subjects use simplified boxes, with up to 16 boxes shared between them. Near the target, a 10-block cube samples opaque shapes at half-block resolution for slabs and stairs. Thin and transparent geometry can leak light. Shadowing affects Lumina lights and atmospheric scattering. Existing Minecraft lighting is preserved. The separate Cinema sun rays effect is screen-space. Turn it down when testing Sun mist alone.
 
 ## Scene Director
 
@@ -70,6 +72,7 @@ Under **Look → Save / load / reset**, choose one of four slots. Saving to an o
 | J | Expand or collapse the shortcut list |
 | H | Hide or show controls and guides |
 | X | Drag the original and edit divider |
+| L | Saved lights and Duet preset |
 | M | Open Volume and shadows |
 | N | Toggle volume and shadows |
 | R | Open Cinema |
